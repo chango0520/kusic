@@ -117,6 +117,7 @@ class PlaybackController(
                 durationMs = lastTrack.durationMs,
                 isPlaying = false,
                 isBuffering = false,
+                trialEndSec = null,
             )
         }
         loadLyrics(lastTrack)
@@ -187,6 +188,7 @@ class PlaybackController(
                 positionMs = 0L,
                 durationMs = track.durationMs,
                 actualQuality = null,
+                trialEndSec = null,
                 lyrics = emptyList(),
                 errorMessage = null,
             )
@@ -216,7 +218,12 @@ class PlaybackController(
             return
         }
 
-        _state.update { it.copy(actualQuality = resolved.actualQuality) }
+        _state.update {
+            it.copy(
+                actualQuality = resolved.actualQuality,
+                trialEndSec = resolved.trialEndSec?.takeIf { end -> end > 0 },
+            )
+        }
         player.setMediaItem(buildMediaItem(track, resolved.url))
         player.prepare()
         player.play()
@@ -324,6 +331,7 @@ class PlaybackController(
                 it.copy(
                     targetQuality = newQuality,
                     actualQuality = resolved.actualQuality,
+                    trialEndSec = resolved.trialEndSec?.takeIf { end -> end > 0 },
                     isBuffering = true,
                 )
             }

@@ -15,6 +15,7 @@ data class PlaybackState(
     val playMode: PlayMode = PlayMode.SEQUENTIAL,
     val targetQuality: AudioQuality = AudioQuality.EXHIGH,
     val actualQuality: AudioQuality? = null,
+    val trialEndSec: Int? = null,
     val lyrics: List<LyricLine> = emptyList(),
     val showTranslation: Boolean = true,
     val errorMessage: String? = null,
