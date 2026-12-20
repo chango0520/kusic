@@ -18,7 +18,7 @@ class LrcParserTest {
             [00:10.00]hello
             [00:05.5][00:20.25]chorus
             [00:15]world
-            [00:01:03]colon
+            [00:01:3]colon
             [ti:ignored]
         """.trimIndent()
         val lines = LrcParser.parse(lrc, null)
