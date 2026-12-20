@@ -6,6 +6,7 @@ import com.kusic.app.core.network.PersistentCookieJar
 import com.kusic.app.core.storage.LocalStorage
 import com.kusic.app.data.AuthRepository
 import com.kusic.app.data.MusicRepository
+import com.kusic.app.player.PlaybackController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +22,7 @@ class AppContainer(context: Context) {
     val apiClient: NeteaseApiClient
     val authRepository: AuthRepository
     val musicRepository: MusicRepository
+    val playbackController: PlaybackController
 
     init {
         val initialCookies = runBlocking(Dispatchers.IO) {
@@ -30,5 +32,11 @@ class AppContainer(context: Context) {
         apiClient = NeteaseApiClient(cookieJar)
         authRepository = AuthRepository(apiClient, localStorage, cookieJar)
         musicRepository = MusicRepository(apiClient, localStorage)
+        playbackController = PlaybackController(
+            context = appContext,
+            musicRepository = musicRepository,
+            authRepository = authRepository,
+            localStorage = localStorage,
+        )
     }
 }
