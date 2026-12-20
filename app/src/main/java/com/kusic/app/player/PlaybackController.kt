@@ -161,6 +161,17 @@ class PlaybackController(
         }
     }
 
+    fun selectTrack(track: Track) {
+        playJob?.cancel()
+        playJob = mainScope.launch {
+            val selected = queueManager.moveToTrack(track.id) ?: run {
+                queueManager.setQueue(listOf(track), track.id, _state.value.playMode)
+                track
+            }
+            startPlayback(selected)
+        }
+    }
+
     private suspend fun startPlayback(track: Track) {
         scrobbleCurrentIfNeeded()
         scrobbledForCurrent = false

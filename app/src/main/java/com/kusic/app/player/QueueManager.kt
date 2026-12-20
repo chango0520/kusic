@@ -75,6 +75,14 @@ class QueueManager(private val random: Random = Random.Default) {
         return currentTrack()
     }
 
+    fun moveToTrack(trackId: Long): Track? {
+        if (playOrder.isEmpty()) return null
+        val orderIndex = playOrder.indexOfFirst { originalQueue.getOrNull(it)?.id == trackId }
+        if (orderIndex < 0) return null
+        orderCursor = orderIndex
+        return currentTrack()
+    }
+
     private fun buildShuffledOrder(startIndex: Int): List<Int> {
         val rest = originalQueue.indices
             .filter { it != startIndex }

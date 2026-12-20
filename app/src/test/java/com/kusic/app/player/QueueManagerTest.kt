@@ -97,6 +97,16 @@ class QueueManagerTest {
     }
 
     @Test
+    fun moveToTrackSelectsExistingTrackInCurrentOrder() {
+        val queue = QueueManager(Random(1))
+        queue.setQueue(tracks(1, 2, 3), startTrackId = 1, mode = PlayMode.SEQUENTIAL)
+        assertEquals(3L, queue.moveToTrack(3L)?.id)
+        assertEquals(3L, queue.currentTrack()?.id)
+        assertEquals(1L, queue.moveToNext(manual = true)?.id)
+        assertNull(queue.moveToTrack(99L))
+    }
+
+    @Test
     fun emptyQueueReturnsNull() {
         val queue = QueueManager(Random(1))
         assertNull(queue.currentTrack())
