@@ -422,35 +422,6 @@ class NeteaseApiClient(private val cookieJar: PersistentCookieJar) {
         return null
     }
 
-    internal fun parseTrack(obj: JsonObject): Track {
-        val id = obj.long("id")
-        val name = obj.str("name")
-
-        val artistArray = (obj["ar"] as? JsonArray) ?: (obj["artists"] as? JsonArray)
-        val artists = artistArray?.mapNotNull { element ->
-            (element as? JsonObject)?.str("name")?.takeIf { it.isNotBlank() }
-        }?.joinToString(" / ").orEmpty()
-
-        val album = (obj["al"] as? JsonObject) ?: (obj["album"] as? JsonObject)
-        val albumId = album?.long("id") ?: 0L
-        val albumName = album?.str("name").orEmpty()
-        val coverUrl = ensureHttps(album?.str("picUrl"))
-
-        val durationMs = (obj["dt"] as? JsonPrimitive)?.longOrNull ?: obj.long("duration")
-        val fee = obj.int("fee")
-
-        return Track(
-            id = id,
-            name = name,
-            artists = artists,
-            albumId = albumId,
-            albumName = albumName,
-            coverUrl = coverUrl,
-            durationMs = durationMs,
-            fee = fee,
-        )
-    }
-
     private suspend fun execute(request: Request): JsonObject? = withContext(Dispatchers.IO) {
         runCatching {
             client.newCall(request).execute().use { response ->
@@ -469,4 +440,33 @@ class NeteaseApiClient(private val cookieJar: PersistentCookieJar) {
         private const val SONG_DETAIL_BATCH = 500
         private const val URL_CACHE_TTL_MS = 720_000L
     }
+}
+
+internal fun parseTrack(obj: JsonObject): Track {
+    val id = obj.long("id")
+    val name = obj.str("name")
+
+    val artistArray = (obj["ar"] as? JsonArray) ?: (obj["artists"] as? JsonArray)
+    val artists = artistArray?.mapNotNull { element ->
+        (element as? JsonObject)?.str("name")?.takeIf { it.isNotBlank() }
+    }?.joinToString(" / ").orEmpty()
+
+    val album = (obj["al"] as? JsonObject) ?: (obj["album"] as? JsonObject)
+    val albumId = album?.long("id") ?: 0L
+    val albumName = album?.str("name").orEmpty()
+    val coverUrl = ensureHttps(album?.str("picUrl"))
+
+    val durationMs = (obj["dt"] as? JsonPrimitive)?.longOrNull ?: obj.long("duration")
+    val fee = obj.int("fee")
+
+    return Track(
+        id = id,
+        name = name,
+        artists = artists,
+        albumId = albumId,
+        albumName = albumName,
+        coverUrl = coverUrl,
+        durationMs = durationMs,
+        fee = fee,
+    )
 }

@@ -3,6 +3,7 @@ package com.kusic.app.player
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -27,29 +28,45 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         val forwardingPlayer = object : ForwardingPlayer(player) {
-            override fun hasNextMediaItem(): Boolean {
-                return controllerOrNull()?.state?.value?.queue?.isNotEmpty() == true
+            override fun getAvailableCommands(): Player.Commands {
+                val base = super.getAvailableCommands()
+                if (!hasControllerQueue()) return base
+                return Player.Commands.Builder()
+                    .addAll(base)
+                    .addAll(
+                        Player.COMMAND_SEEK_TO_NEXT,
+                        Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                        Player.COMMAND_SEEK_TO_PREVIOUS,
+                        Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                    )
+                    .build()
             }
 
-            override fun hasPreviousMediaItem(): Boolean {
-                return controllerOrNull()?.state?.value?.queue?.isNotEmpty() == true
-            }
+            override fun hasNextMediaItem(): Boolean = hasControllerQueue()
+
+            override fun hasPreviousMediaItem(): Boolean = hasControllerQueue()
 
             override fun seekToNext() {
-                val controller = controllerOrNull()
-                if (controller != null) {
-                    controller.playNext()
-                } else {
+                if (!playNextFromController()) {
                     super.seekToNext()
                 }
             }
 
+            override fun seekToNextMediaItem() {
+                if (!playNextFromController()) {
+                    super.seekToNextMediaItem()
+                }
+            }
+
             override fun seekToPrevious() {
-                val controller = controllerOrNull()
-                if (controller != null) {
-                    controller.playPrevious()
-                } else {
+                if (!playPreviousFromController()) {
                     super.seekToPrevious()
+                }
+            }
+
+            override fun seekToPreviousMediaItem() {
+                if (!playPreviousFromController()) {
+                    super.seekToPreviousMediaItem()
                 }
             }
         }
@@ -59,6 +76,21 @@ class PlaybackService : MediaSessionService() {
 
     private fun controllerOrNull(): PlaybackController? =
         (application as? KusicApp)?.container?.playbackController
+
+    private fun hasControllerQueue(): Boolean =
+        controllerOrNull()?.state?.value?.queue?.isNotEmpty() == true
+
+    private fun playNextFromController(): Boolean {
+        val controller = controllerOrNull() ?: return false
+        controller.playNext()
+        return true
+    }
+
+    private fun playPreviousFromController(): Boolean {
+        val controller = controllerOrNull() ?: return false
+        controller.playPrevious()
+        return true
+    }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 

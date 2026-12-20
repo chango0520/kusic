@@ -13,7 +13,8 @@ data class Track(
     val durationMs: Long = 0L,
     val fee: Int = 0,
 ) {
-    val isVip: Boolean get() = fee == 1
+    // fee: 0 免费，1 VIP 歌曲，4 购买专辑，8 非会员低音质/会员高音质
+    val isVip: Boolean get() = fee == 1 || fee == 8
 
     val thumbCoverUrl: String get() = coverWithParam(coverUrl, 120)
 

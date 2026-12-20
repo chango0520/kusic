@@ -518,7 +518,7 @@ enum class PlayMode(val label: String) {
 
 | 文件 | 类名 | 关键字段与派生方法 |
 |---|---|---|
-| `Track.kt` | `Track` | `id: Long`, `name: String`, `artists: String`（`" / "` 拼接）, `albumId: Long = 0L`, `albumName: String = ""`, `coverUrl: String = ""`, `durationMs: Long = 0L`, `fee: Int = 0`；派生：`isVip: Boolean get() = fee == 1`、`thumbCoverUrl`（网易云 URL 无 `param=` 时追加 `?param=120y120`）、`largeCoverUrl`（追加 `?param=500y500`） |
+| `Track.kt` | `Track` | `id: Long`, `name: String`, `artists: String`（`" / "` 拼接）, `albumId: Long = 0L`, `albumName: String = ""`, `coverUrl: String = ""`, `durationMs: Long = 0L`, `fee: Int = 0`；派生：`isVip: Boolean get() = fee == 1 || fee == 8`（1=VIP 歌曲，8=非会员低音质/会员高音质）、`thumbCoverUrl`（网易云 URL 无 `param=` 时追加 `?param=120y120`）、`largeCoverUrl`（追加 `?param=500y500`） |
 | `Playlist.kt` | `Playlist` | `id: Long`, `name: String`, `coverUrl: String = ""`, `trackCount: Int = 0`, `playCount: Long = 0L`, `creatorName: String = ""`, `description: String = ""`, `isMine: Boolean = false`；派生：`thumbCoverUrl`（`?param=240y240`）、`playCountText`（按亿/万格式化） |
 | `UserProfile.kt` | `UserProfile` | `userId: Long = 0L`, `nickname: String = ""`, `avatarUrl: String = ""`, `vipType: Int = 0`；派生：`isLoggedIn: Boolean get() = userId > 0L`、`isVip: Boolean get() = vipType > 0` |
 | `LyricLine.kt` | `LyricLine` | `timeMs: Long`, `text: String`, `translation: String = ""` |
