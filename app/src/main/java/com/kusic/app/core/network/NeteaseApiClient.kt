@@ -455,7 +455,7 @@ class NeteaseApiClient(private val cookieJar: PersistentCookieJar) {
         runCatching {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
-                val body = response.body.string()
+                val body = response.body?.string() ?: return@use null
                 json.parseToJsonElement(body) as? JsonObject
             }
         }.getOrNull()
