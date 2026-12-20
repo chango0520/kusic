@@ -1,0 +1,150 @@
+{
+  "time": "2026-12-20 15:46:31",
+  "results": [
+    {
+      "name": "nuser/account/get (匿名)",
+      "ok": true,
+      "detail": "http=200 code=200 account=None t=0.82s"
+    },
+    {
+      "name": "搜索 (cloudsearch/pc)",
+      "ok": true,
+      "detail": "http=200 5 首，第一首 id=2668397359 name='晴天 (原唱 周杰伦)' 歌手=['RyaVocal'] 专辑='晴天' dt=270738 fee=8 t=6.21s"
+    },
+    {
+      "name": "weapi song/enhance/player/url/v1 (standard, 匿名)",
+      "ok": true,
+      "detail": "http=200 code=200 level=standard br=128000 size=4332717 trial=None t=6.20s"
+    },
+    {
+      "name": "音频直链拉取前 1KB",
+      "ok": true,
+      "detail": "{\"ok\": true, \"scheme\": \"http\", \"status\": 206, \"content_type\": \"audio/mpeg; charset=UTF-8\", \"bytes\": 1024, \"content_range\": \"bytes 0-1023/4332717\"}"
+    },
+    {
+      "name": "weapi url/v1 (lossless, 匿名)",
+      "ok": true,
+      "detail": "http=200 code=200 level=exhigh br=320000 has_url=True trial=None t=0.98s"
+    },
+    {
+      "name": "weapi song/enhance/player/url (br=128000, 匿名)",
+      "ok": true,
+      "detail": "http=200 code=200 br=128000 has_url=True t=6.05s"
+    },
+    {
+      "name": "weapi v6/playlist/detail (公开榜单)",
+      "ok": true,
+      "detail": "http=200 code=200 name='热歌榜' trackIds=200 tracks=200 t=5.93s"
+    },
+    {
+      "name": "weapi v3/song/detail (批量 3 首)",
+      "ok": true,
+      "detail": "http=200 code=200 got=3/3 names=['两 难', '伞', '罗生门（Follow）'] t=1.02s"
+    },
+    {
+      "name": "weapi song/lyric",
+      "ok": true,
+      "detail": "http=200 code=200 lrc=1471 字符 tlyric=0 字符 t=1.09s"
+    },
+    {
+      "name": "weapi login/qrcode/unikey",
+      "ok": true,
+      "detail": "http=200 code=200 has_unikey=True t=0.99s"
+    },
+    {
+      "name": "weapi login/qrcode/client/login (未扫码)",
+      "ok": true,
+      "detail": "http=200 code=801 message='等待扫码' t=1.04s"
+    },
+    {
+      "name": "eapi /api/cloudsearch/pc (匿名对照)",
+      "ok": true,
+      "detail": "http=200 code=200 songs=3 t=1.11s"
+    }
+  ],
+  "raw": {
+    "first_song": {
+      "id": 2668397359,
+      "name": "晴天 (原唱 周杰伦)",
+      "ar": [
+        "RyaVocal"
+      ],
+      "al": "晴天",
+      "dt": 270738,
+      "fee": 8
+    },
+    "url_v1_standard": {
+      "http": 200,
+      "code": 200,
+      "level": "standard",
+      "br": 128000,
+      "size": 4332717,
+      "has_url": true,
+      "freeTrialInfo": null
+    },
+    "audio_probe": {
+      "ok": true,
+      "scheme": "http",
+      "status": 206,
+      "content_type": "audio/mpeg; charset=UTF-8",
+      "bytes": 1024,
+      "content_range": "bytes 0-1023/4332717"
+    },
+    "url_v1_lossless": {
+      "http": 200,
+      "code": 200,
+      "level": "exhigh",
+      "br": 320000,
+      "size": 10831725,
+      "has_url": true,
+      "freeTrialInfo": null
+    },
+    "url_classic": {
+      "http": 200,
+      "code": 200,
+      "br": 128000,
+      "size": 4332717,
+      "has_url": true
+    },
+    "playlist_detail": {
+      "http": 200,
+      "code": 200,
+      "name": "热歌榜",
+      "trackIds": 200,
+      "tracks": 200,
+      "coverImgUrl": "https://p1.music.126.net/0SUEG8yDACfx0Bw2MYFv4Q==/109951170048519512.jpg"
+    },
+    "song_detail": {
+      "http": 200,
+      "code": 200,
+      "asked": 3,
+      "got": 3,
+      "names": [
+        "两 难",
+        "伞",
+        "罗生门（Follow）"
+      ]
+    },
+    "lyric": {
+      "http": 200,
+      "code": 200,
+      "lrc_len": 1471,
+      "tlyric_len": 0
+    },
+    "qr_unikey": {
+      "http": 200,
+      "code": 200,
+      "has_unikey": true
+    },
+    "qr_check": {
+      "http": 200,
+      "code": 801,
+      "message": "等待扫码"
+    },
+    "eapi_search": {
+      "http": 200,
+      "code": 200,
+      "songs": 3
+    }
+  }
+}
