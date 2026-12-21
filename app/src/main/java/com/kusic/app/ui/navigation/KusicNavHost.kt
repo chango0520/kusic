@@ -108,6 +108,7 @@ fun KusicNavHost(container: AppContainer) {
                 },
             ) {
                 HomeScreen(
+                    onOpenAlbum = openAlbum,
                     onOpenSettings = { navController.navigate("settings") },
                     onOpenSearch = { navController.navigate("search") },
                     onOpenPlaylist = { playlist ->

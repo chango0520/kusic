@@ -1,4 +1,7 @@
 package com.kusic.app.ui.screens.home
+import com.kusic.app.model.CatalogCard
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -16,6 +19,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class HomeUiState(
+    val albums: List<CatalogCard> = emptyList(),
+    val nextAlbum: Int? = null,
+    val albumsLoading: Boolean = false,
+    val albumsFailed: Boolean = false,
     val user: UserProfile? = null,
     val myPlaylists: List<Playlist> = emptyList(),
     val discoverPlaylists: List<Playlist> = emptyList(),
@@ -33,30 +40,69 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
+    private var albumJob: Job? = null
+    private var refreshJob: Job? = null
+    private var initialized = false
+
+    fun loadAlbums(reset: Boolean = false) {
+        val uid = authRepository.user.value?.userId ?: return
+        if (!reset && albumJob?.isActive == true) return
+        val offset = if (reset) 0 else state.value.nextAlbum ?: return
+        albumJob?.cancel()
+        albumJob = viewModelScope.launch {
+            _state.update { it.copy(albumsLoading=true, albumsFailed=false) }
+            try {
+                val page = container.catalog.collected(offset)
+                ensureActive()
+                if (authRepository.user.value?.userId != uid) return@launch
+                _state.update {
+                    val previous = if (reset) emptyList() else it.albums
+                    val all = (previous + page.cards).distinctBy { card -> card.id }
+                    it.copy(albums=all, albumsLoading=false,
+                        nextAlbum=page.next?.takeIf { all.size>previous.size })
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+              catch (_:Exception) { _state.update { it.copy(albumsFailed=true, albumsLoading=false) } }
+        }
+    }
+
     init {
         viewModelScope.launch {
             authRepository.user.collect { user ->
-                _state.update { it.copy(user = user) }
+                if (user?.userId != state.value.user?.userId) {
+                    albumJob?.cancel()
+                    initialized = false
+                    _state.update { HomeUiState(user=user, discoverPlaylists=it.discoverPlaylists) }
+                } else _state.update { it.copy(user = user) }
             }
         }
     }
 
+    fun onVisible() {
+        if (!initialized && refreshJob?.isActive != true) loadAndRefresh()
+    }
+
     fun loadAndRefresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             val cache = musicRepository.loadStartupCache()
-            container.favorites.bind(cache.user?.userId, cache.likedSongIds)
+            val sameUser = authRepository.user.value?.userId == cache.user?.userId
+            if (sameUser) container.favorites.bind(cache.user?.userId, cache.likedSongIds)
             _state.update {
                 it.copy(
-                    user = cache.user,
-                    myPlaylists = cache.userPlaylists,
+                    user = authRepository.user.value,
+                    myPlaylists = if (sameUser) cache.userPlaylists else emptyList(),
                     discoverPlaylists = cache.discoverPlaylists,
                 )
             }
             refresh()
+            initialized = true
         }
     }
 
     fun logout() {
+        refreshJob?.cancel()
+        albumJob?.cancel()
         viewModelScope.launch {
             container.favorites.bind(null, emptySet())
             authRepository.logout()
@@ -80,7 +126,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun refresh() = coroutineScope {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         val user = authRepository.refreshProfile()
-        container.favorites.bind(user?.userId, emptySet())
+        if (user != null) {
+            val stored = musicRepository.loadStartupCache()
+            container.favorites.bind(user.userId, if (stored.user?.userId == user.userId) stored.likedSongIds else emptySet())
+            loadAlbums(reset = true)
+        } else container.favorites.bind(null, emptySet())
         val discoverDeferred = async { musicRepository.getPersonalizedPlaylists(12) }
         val likedDeferred = if (user != null) {
             async { container.favorites.refresh(user.userId) }

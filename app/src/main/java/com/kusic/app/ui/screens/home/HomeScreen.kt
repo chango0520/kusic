@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Logout
@@ -75,13 +76,14 @@ import com.kusic.app.ui.theme.KusicShapes
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
+    onOpenAlbum: (Long) -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenPlaylist: (Playlist) -> Unit = {},
     onOpenLogin: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { viewModel.loadAndRefresh() }
+    LaunchedEffect(Unit) { viewModel.onVisible() }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.errorMessage) {
@@ -119,16 +121,44 @@ fun HomeScreen(
                     )
                 }
                 val favorite = state.myPlaylists.firstOrNull { it.favorites }
-                if (favorite != null) item {
-                    Box(Modifier.padding(horizontal = 18.dp).fillMaxWidth().height(164.dp)
-                        .clip(KusicShapes.large).background(Color(0xFF181D32)).clickable { onOpenPlaylist(favorite) }) {
-                        KusicImage(favorite.coverUrl, null, modifier = Modifier.align(Alignment.CenterEnd).fillMaxWidth(.65f).fillMaxHeight())
-                        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFF181D32), Color(0xEA181D32), Color.Transparent))))
-                        Column(Modifier.align(Alignment.CenterStart).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("我的音乐", color = Color(0xFFC6CBEA), style = MaterialTheme.typography.labelSmall)
-                            Text("我喜欢的音乐", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                            val count by viewModel.favoriteCount.collectAsStateWithLifecycle()
-                            Text("${count ?: favorite.trackCount} 首歌曲  ›", color = Color.White)
+                if (favorite != null || state.albums.isNotEmpty() || state.albumsFailed) {
+                    item(key = "library:${state.user?.userId}") {
+                        Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.SpaceBetween,
+                                verticalAlignment=Alignment.CenterVertically) {
+                                Text("我的音乐",style=MaterialTheme.typography.titleMedium)
+                                if (state.albums.isNotEmpty()) Text("收藏专辑 ›",style=MaterialTheme.typography.bodySmall,
+                                    color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                val teaser = state.albums.isNotEmpty() || state.albumsFailed
+                                val heroWidth = if(teaser) (maxWidth * .72f).coerceAtMost(340.dp) else maxWidth-36.dp
+                                LazyRow(horizontalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(horizontal=18.dp)) {
+                                    if (favorite!=null) item(key="likes") {
+                                        Box(Modifier.width(heroWidth).height(174.dp).clip(KusicShapes.large)
+                                            .background(Color(0xFF181D32)).clickable { onOpenPlaylist(favorite) }) {
+                                            KusicImage(favorite.thumbCoverUrl, null, modifier=Modifier.align(Alignment.CenterEnd).fillMaxWidth(.7f).fillMaxHeight())
+                                            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFF181D32),Color(0xDD181D32),Color.Transparent))))
+                                            Column(Modifier.align(Alignment.CenterStart).padding(18.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                                Icon(Icons.Rounded.Favorite,null, tint=Color(0xFFFFADB9))
+                                                Text("我喜欢的音乐",color=Color.White,style=MaterialTheme.typography.titleLarge)
+                                                val count by viewModel.favoriteCount.collectAsStateWithLifecycle()
+                                                Text("${count ?: favorite.trackCount} 首歌曲  ›",color=Color.White)
+                                            }
+                                        }
+                                    }
+                                    items(state.albums,key={"album:${it.id}"}) { album ->
+                                        com.kusic.app.ui.screens.catalog.AlbumTile(album,Modifier.width(124.dp),onOpenAlbum)
+                                    }
+                                    if (state.albumsFailed || state.nextAlbum!=null) item(key="more") {
+                                        Box(Modifier.height(164.dp),contentAlignment=Alignment.Center) {
+                                            TextButton(enabled=!state.albumsLoading,onClick={viewModel.loadAlbums(state.nextAlbum==null)}) {
+                                                Text(when { state.albumsLoading -> "加载中…"; state.albumsFailed -> "重试收藏专辑"; else -> "更多专辑" })
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -195,6 +225,7 @@ fun HomeScreen(
 @Composable
 private fun HomeHeader(
     user: UserProfile?,
+    onOpenAlbum: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
