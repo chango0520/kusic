@@ -28,7 +28,23 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest 2>&1 | tee /tmp/ci.log
+
+      - name: Report Build Errors
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          lines = []
+          for raw in open('/tmp/ci.log', errors='replace'):
+              line = raw.rstrip('\n')
+              if line.startswith('e: '):
+                  lines.append(line)
+          for line in lines[:30]:
+              msg = line.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+              print(f'::error::{msg}')
+          PY
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug
