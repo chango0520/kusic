@@ -110,6 +110,7 @@ private data class PlayerChromeState(
 fun PlayerScreen(
     showLyrics: Boolean,
     setLyrics: (Boolean) -> Unit,
+    headerGesture: Modifier,
     anchor: Modifier,
     viewModel: PlayerViewModel = viewModel(),
     onBack: () -> Unit = {},
@@ -195,7 +196,7 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .height(56.dp).then(headerGesture),
             ) {
                 IconButton(
                     onClick = onBack,

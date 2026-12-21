@@ -1,4 +1,6 @@
 package com.kusic.app.ui.screens.search
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -46,14 +48,12 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             container.favorites.ids.collect { ids -> _state.update { it.copy(likedSongIds = ids) } }
         }
         viewModelScope.launch {
-            playbackController.state.collect { playback ->
-                _state.update {
-                    it.copy(
-                        currentTrackId = playback.currentTrack?.id,
-                        isPlaying = playback.isPlaying,
-                    )
+            playbackController.state
+                .map { it.currentTrack?.id to it.isPlaying }
+                .distinctUntilChanged()
+                .collect { (id, playing) ->
+                    _state.update { it.copy(currentTrackId = id, isPlaying = playing) }
                 }
-            }
         }
     }
 

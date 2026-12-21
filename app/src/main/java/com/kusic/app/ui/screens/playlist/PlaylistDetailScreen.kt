@@ -103,6 +103,7 @@ fun PlaylistDetailScreen(
             com.kusic.app.ui.titleFold(edge, span, center)
         }
     } }
+    val compactTitle by remember(edge, span) { derivedStateOf { fold >= .5f } }
     var filtering by rememberSaveable { mutableStateOf(false) }
     val exitFilter = { filtering = false; viewModel.onQueryChange("") }
     BackHandler(enabled = filtering) { exitFilter() }
@@ -121,7 +122,7 @@ fun PlaylistDetailScreen(
         state.errorMessage?.let { message -> snackbarHostState.showSnackbar(message) }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -194,7 +195,7 @@ fun PlaylistDetailScreen(
                         liked = track.id in state.likedSongIds,
                         onClick = { viewModel.playTrack(track); onOpenPlayer() },
                         onToggleLike = { viewModel.toggleLike(track) },
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = null),
                     )
                 }
             }
@@ -216,7 +217,7 @@ fun PlaylistDetailScreen(
                 alpha = ((fold - .35f) / .65f).coerceIn(0f, 1f)
                 translationY = 6.dp.toPx() * (1 - fold)
                 scaleX = .96f + fold * .04f; scaleY = scaleX
-            }.then(if (fold < .5f) Modifier.clearAndSetSemantics {} else Modifier),
+            }.then(if (!compactTitle) Modifier.clearAndSetSemantics {} else Modifier),
                 shape = RoundedCornerShape(50), color = face, shadowElevation = 2.dp) {
                 Text(state.name.ifBlank { playlistName }, fontSize = 15.sp,
                     style = MaterialTheme.typography.titleMedium, maxLines = 1,

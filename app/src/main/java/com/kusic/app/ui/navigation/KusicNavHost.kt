@@ -95,7 +95,16 @@ fun KusicNavHost(container: AppContainer) {
                     fadeOut(animationSpec = tween(KusicMotion.FAST_MS))
             },
         ) {
-            composable("home") {
+            composable("home",
+                exitTransition = {
+                    if (targetState.destination.route?.startsWith("playlist/") == true)
+                        slideOutHorizontally(tween(330)) { -it / 10 } else null
+                },
+                popEnterTransition = {
+                    if (initialState.destination.route?.startsWith("playlist/") == true)
+                        slideInHorizontally(tween(280)) { -it / 10 } else null
+                },
+            ) {
                 HomeScreen(
                     onOpenSearch = { navController.navigate("search") },
                     onOpenPlaylist = { playlist ->
@@ -107,6 +116,8 @@ fun KusicNavHost(container: AppContainer) {
             }
             composable(
                 route = "playlist/{id}/{name}",
+                enterTransition = { slideInHorizontally(tween(330)) { it } },
+                popExitTransition = { slideOutHorizontally(tween(280)) { it } },
                 arguments = listOf(
                     navArgument("id") { type = NavType.LongType },
                     navArgument("name") { type = NavType.StringType },

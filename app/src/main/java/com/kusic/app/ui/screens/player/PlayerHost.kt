@@ -94,7 +94,7 @@ internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(116.dp+bottom)
             .background(Brush.verticalGradient(listOf(Color.Transparent,surface))))
         Surface(Modifier.offset(x=(width-panelWidth)/2,y=miniY*(1-p)).size(panelWidth,panelHeight)
-            .then(pull), shape=shape, color=MaterialTheme.colorScheme.surface, shadowElevation=5.dp*(1-p)) {
+            .then(if (lyrics && expanded) Modifier else pull), shape=shape, color=MaterialTheme.colorScheme.surface, shadowElevation=5.dp*(1-p)) {
             Box(Modifier.fillMaxSize()) {
                 if (p < .26f) Box(Modifier.graphicsLayer { alpha=(1-4*p).coerceAtLeast(0f) }.then(swipe)) {
                     MiniPlayerBar(track,ui?.second==true,vm,{queue=true},open)
@@ -104,7 +104,7 @@ internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
                 }) {
                     MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFBBC6FF),onSurfaceVariant=Color(0xFFD5D6DE))) {
                         CompositionLocalProvider(LocalContentColor provides Color.White) {
-                            PlayerScreen(lyrics,{ lyrics=it },
+                            PlayerScreen(lyrics,{ lyrics=it }, if (lyrics && expanded) pull else Modifier,
                                 Modifier.onSizeChanged { available = with(density) { it.height.toDp() } },vm) { expand(false) }
                         }
                     }

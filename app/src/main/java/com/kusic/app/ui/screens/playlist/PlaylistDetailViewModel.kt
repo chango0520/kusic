@@ -1,4 +1,6 @@
 package com.kusic.app.ui.screens.playlist
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -66,14 +68,12 @@ class PlaylistDetailViewModel(application: Application) : AndroidViewModel(appli
             container.favorites.ids.collect { ids -> _state.update { it.copy(likedSongIds = ids) } }
         }
         viewModelScope.launch {
-            playbackController.state.collect { playback ->
-                _state.update {
-                    it.copy(
-                        currentTrackId = playback.currentTrack?.id,
-                        isPlaying = playback.isPlaying,
-                    )
+            playbackController.state
+                .map { it.currentTrack?.id to it.isPlaying }
+                .distinctUntilChanged()
+                .collect { (id, playing) ->
+                    _state.update { it.copy(currentTrackId = id, isPlaying = playing) }
                 }
-            }
         }
     }
 

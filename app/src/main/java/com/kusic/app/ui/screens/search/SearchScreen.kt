@@ -286,7 +286,7 @@ fun SearchScreen(
                                 liked = track.id in state.likedSongIds,
                                 onClick = { viewModel.playTrack(track); onOpenPlayer() },
                                 onToggleLike = { viewModel.toggleLike(track) },
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier,
                             )
                         }
                     }
