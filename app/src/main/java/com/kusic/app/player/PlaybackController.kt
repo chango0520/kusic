@@ -50,7 +50,11 @@ class PlaybackController(
 
     private var playJob: Job? = null
     private var currentSourceId: Long = 0L
-    private var scrobbledForCurrent: Boolean = false
+    private var clock = ListeningClock()
+    private var reportSerial = 0L
+    private val lastReport = MutableStateFlow("本次启动后暂无上报")
+    val reportStatus = lastReport.asStateFlow()
+    private var owner: Long? = null
     private var prefetchTriggeredForTrack: Boolean = false
     private var pendingSeekTargetMs: Long? = null
     private var seekHoldUntil: Long = 0L
@@ -63,6 +67,7 @@ class PlaybackController(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            sampleListening(isPlaying && !resolving)
             _state.update { it.copy(isPlaying = isPlaying) }
         }
 
@@ -192,12 +197,12 @@ class PlaybackController(
     }
 
     private suspend fun startPlayback(track: Track, sourceId: Long = currentSourceId) {
-        scrobbleCurrentIfNeeded()
+        sampleListening(false)
         currentSourceId = sourceId
         resolving = true
         qualityRevision++
         controller?.pause()
-        scrobbledForCurrent = false
+        clock = ListeningClock()
         prefetchTriggeredForTrack = false
         pendingSeekTargetMs = null
 
@@ -392,10 +397,11 @@ class PlaybackController(
         mainScope.launch {
             val snapshot = _state.value
             snapshot.currentTrack ?: return@launch
-            scrobbleCurrentIfNeeded()
+            sampleListening(false)
             if (snapshot.playMode == PlayMode.SINGLE_LOOP) {
                 val player = controller ?: return@launch
                 pendingSeekTargetMs = null
+                clock = ListeningClock()
                 player.seekTo(0L)
                 player.play()
                 _state.update { it.copy(positionMs = 0L, isPlaying = true) }
@@ -409,16 +415,39 @@ class PlaybackController(
         }
     }
 
-    private fun scrobbleCurrentIfNeeded() {
-        if (scrobbledForCurrent) return
-        val snapshot = _state.value
-        val track = snapshot.currentTrack ?: return
-        val seconds = (snapshot.positionMs / 1000L).toInt()
-        if (seconds < SCROBBLE_MIN_SECONDS) return
-        scrobbledForCurrent = true
+    private fun sampleListening(playing: Boolean) {
+        val uid = authRepository.user.value?.userId
+        if (uid != owner) {
+            owner = uid
+            reportSerial++
+            clock = ListeningClock()
+            lastReport.value = "当前账号暂无上报"
+        }
+        val track = _state.value.currentTrack ?: return
+        val seconds = clock.sample(SystemClock.elapsedRealtime(), playing) ?: return
+        if (uid == null || !authRepository.isLoggedIn) {
+            lastReport.value = "未登录，未上报"
+            return
+        }
         val source = currentSourceId
-        mainScope.launch(Dispatchers.IO) {
-            musicRepository.scrobbleTrack(track.id, source, seconds)
+        val serial = ++reportSerial
+        val at = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
+        lastReport.value = "$at · 正在上报"
+        mainScope.launch {
+            val code = try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    if (authRepository.user.value?.userId == uid)
+                        musicRepository.scrobbleTrack(track.id, source, seconds) else null
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+              catch (_: Exception) { null }
+            if (reportSerial == serial && authRepository.user.value?.userId == uid) {
+                lastReport.value = "$at · $seconds 秒 · " + when (code) {
+                    200 -> "接口已接收（200）"
+                    null -> "未获得有效响应"
+                    else -> "接口返回 $code"
+                }
+            }
         }
     }
 
@@ -456,6 +485,7 @@ class PlaybackController(
         val player = controller ?: return
         val snapshot = _state.value
         if (!snapshot.isPlaying || snapshot.currentTrack == null) return
+        sampleListening(player.isPlaying && !resolving)
         val rawPosition = player.currentPosition.coerceAtLeast(0L)
         val duration = player.duration.takeIf { it > 0L } ?: snapshot.durationMs
         val now = SystemClock.elapsedRealtime()
@@ -490,7 +520,6 @@ class PlaybackController(
         private const val TICK_INTERVAL_MS = 200L
         private const val SEEK_HOLD_MS = 900L
         private const val SEEK_REBOUND_TOLERANCE_MS = 1200L
-        private const val SCROBBLE_MIN_SECONDS = 15
         private const val PREFETCH_MIN_DURATION_MS = 18_000L
         private val PREFETCH_REMAINING_RANGE = 1_000L..15_000L
     }
