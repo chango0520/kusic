@@ -12,3 +12,8 @@
 *.aab
 *.keystore
 *.jks
+
+*.p12
+*.pfx
+*.jks.b64
+keystore.properties

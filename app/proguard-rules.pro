@@ -1,1 +1,4 @@
-# 目前 release 未开启 minify；开启后在此补充保留规则。
+# Serialization and Media3 use their embedded consumer rules. Keep app model
+# metadata stable across upgrades that reload existing on-device JSON.
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+-keep,allowoptimization class com.kusic.app.model.** { *; }
