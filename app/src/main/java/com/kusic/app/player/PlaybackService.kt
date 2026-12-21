@@ -1,4 +1,7 @@
 package com.kusic.app.player
+import android.app.PendingIntent
+import android.content.Intent
+import com.kusic.app.MainActivity
 
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -23,6 +26,7 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         val player = ExoPlayer.Builder(this)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true) // 拔出耳机自动暂停
             .build()
@@ -71,7 +75,17 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        mediaSession = MediaSession.Builder(this, forwardingPlayer).build()
+        val openPlayer = PendingIntent.getActivity(
+            this, 1,
+            Intent(this, MainActivity::class.java).apply {
+                action = MainActivity.ACTION_OPEN_PLAYER
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        mediaSession = MediaSession.Builder(this, forwardingPlayer)
+            .setSessionActivity(openPlayer)
+            .build()
     }
 
     private fun controllerOrNull(): PlaybackController? =

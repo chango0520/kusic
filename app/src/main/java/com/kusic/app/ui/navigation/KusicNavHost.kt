@@ -43,9 +43,10 @@ import com.kusic.app.ui.screens.search.SearchScreen
 import com.kusic.app.ui.theme.KusicMotion
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 
 @Composable
-fun KusicNavHost(container: AppContainer) {
+fun KusicNavHost(container: AppContainer, openFromSession: Boolean, consumeSessionRequest: () -> Unit) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -58,11 +59,21 @@ fun KusicNavHost(container: AppContainer) {
     androidx.compose.runtime.LaunchedEffect(currentTrack) { if (currentTrack == null) expanded = false }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val openPlayer = { focus.clearFocus(); expanded = true }
+    androidx.compose.runtime.LaunchedEffect(openFromSession) {
+        if (openFromSession) {
+            // Allow the service/queue to reconnect on cold start, but never arm a later unrelated play.
+            val song = kotlinx.coroutines.withTimeoutOrNull(3000L) {
+                playbackStateFlow.first { it.currentTrack != null }
+            }
+            if (song != null) openPlayer()
+            consumeSessionRequest()
+        }
+    }
     val openArtist: (Long) -> Unit = { id -> navController.navigate("artist/$id") { launchSingleTop=true } }
     val openAlbum: (Long) -> Unit = { id -> navController.navigate("album/$id") { launchSingleTop=true } }
     val showMiniPlayer = currentTrack != null &&
         currentRoute != "player" &&
-        currentRoute != "login"
+        (currentRoute != "login" || expanded)
 
     Box(
         modifier = Modifier

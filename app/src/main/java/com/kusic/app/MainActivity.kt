@@ -1,6 +1,8 @@
 package com.kusic.app
 
 import android.Manifest
+import android.content.Intent
+import androidx.compose.runtime.mutableStateOf
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -19,18 +21,30 @@ import com.kusic.app.data.visitKusic
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val ACTION_OPEN_PLAYER = "com.kusic.app.OPEN_PLAYER"
+    }
+
+    private val playerRequested = mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == ACTION_OPEN_PLAYER) playerRequested.value = true
+    }
+
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        playerRequested.value = savedInstanceState == null && intent.action == ACTION_OPEN_PLAYER
         enableEdgeToEdge()
         val container = (application as KusicApp).container
         requestNotificationPermissionIfNeeded()
         setContent {
             KusicTheme {
-                KusicNavHost(container = container)
+                KusicNavHost(container, playerRequested.value) { playerRequested.value = false }
                 val updates = container.updates
                 LaunchedEffect(updates) { updates.checkLatest(manual=false) }
                 updates.ui.collectAsStateWithLifecycle().value.available?.let { tag ->

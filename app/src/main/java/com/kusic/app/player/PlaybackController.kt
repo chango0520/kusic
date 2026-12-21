@@ -353,6 +353,8 @@ class PlaybackController(
 
     private fun buildMediaItem(track: Track, url: String): MediaItem {
         val metadata = MediaMetadata.Builder()
+            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            .setIsPlayable(true)
             .setTitle(track.name)
             .setArtist(track.artists)
             .setAlbumTitle(track.albumName)
