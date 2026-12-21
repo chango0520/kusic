@@ -23,9 +23,23 @@ import kotlinx.coroutines.flow.*
 @Composable
 internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
     val vm: PlayerViewModel = viewModel()
-    val ui: Triple<com.kusic.app.model.Track?,Boolean,Boolean>? by remember(vm) { vm.state.map { Triple(it.playback.currentTrack,it.playback.isPlaying,it.playback.isBuffering) }
+    val ui: Triple<com.kusic.app.model.Track?,Boolean,Boolean>? by remember(vm) { vm.state.map { Triple(it.playback.currentTrack,it.playback.isPlaying || it.playback.pendingPlay,it.playback.isBuffering) }
         .distinctUntilChanged() }.collectAsStateWithLifecycle(null)
     val track = ui?.first ?: return
+    var buffering by remember(track.id) { mutableStateOf(false) }
+    LaunchedEffect(track.id,ui?.third) {
+        if (ui?.third==true) kotlinx.coroutines.delay(250)
+        buffering=ui?.third==true
+    }
+    val view = LocalView.current
+    DisposableEffect(expanded) {
+        val activity = view.context as? android.app.Activity
+        val bars = activity?.let { androidx.core.view.WindowCompat.getInsetsController(it.window,view) }
+        val light = bars?.isAppearanceLightStatusBars == true
+        val nav = bars?.isAppearanceLightNavigationBars == true
+        if (expanded) { bars?.isAppearanceLightStatusBars=false; bars?.isAppearanceLightNavigationBars=false }
+        onDispose { if(expanded) { bars?.isAppearanceLightStatusBars=light; bars?.isAppearanceLightNavigationBars=nav } }
+    }
     val focus = LocalFocusManager.current
     var queue by remember { mutableStateOf(false) }
     var lyrics by rememberSaveable { mutableStateOf(false) }
@@ -88,21 +102,26 @@ internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
                 if (p > 0f || queue) Box(Modifier.requiredSize(width,height).graphicsLayer {
                     alpha = p
                 }) {
+                    MaterialTheme(colorScheme=darkColorScheme(primary=Color.White,onSurfaceVariant=Color(0xFFD5D6DE))) {
                     PlayerScreen(lyrics,{ lyrics=it },queue,{queue=false},
                         Modifier.onSizeChanged { available = with(density) { it.height.toDp() } },vm) { expand(false) }
+                    }
                 }
             }
         }
+        val zoom by animateFloatAsState(if (ui?.second==true || buffering) 1f else .95f,tween(270),label="artScale")
         Box(Modifier.offset(x=22.dp+(imgX-22.dp)*p,y=miniY+10.dp+(imgY-miniY-10.dp)*p)
-            .size(size).graphicsLayer { translationX=dx*.45f }.then(pull).then(swipe)
+            .size(size).graphicsLayer { translationX=dx*.45f; scaleX=1f+(zoom-1f)*p*(1-l); scaleY=scaleX }.then(pull).then(swipe)
             .clip(RoundedCornerShape(12.dp+10.dp*p*(1-l)))
             .clickable(interactionSource=remember { androidx.compose.foundation.interaction.MutableInteractionSource() },indication=null) {
                 if (p<.5f) open() else lyrics=!lyrics
             }) {
-            KusicImage(track.thumbCoverUrl,track.name,Modifier.fillMaxSize())
-            if (p>.05f) coil.compose.AsyncImage(model=track.largeCoverUrl,contentDescription=null,
+            androidx.compose.animation.Crossfade(track, animationSpec=tween(320),label="artwork") { song ->
+            KusicImage(song.thumbCoverUrl,song.name,Modifier.fillMaxSize())
+            if (p>.05f) coil.compose.AsyncImage(model=song.largeCoverUrl,contentDescription=null,
                 contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
-            if (ui?.third==true) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp),color=Color.White)
+            }
+            if (buffering) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp),color=Color.White)
         }
     }
 }

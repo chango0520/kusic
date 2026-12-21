@@ -8,6 +8,7 @@ import com.kusic.app.model.Track
 data class PlaybackState(
     val currentTrack: Track? = null,
     val queue: List<Track> = emptyList(),
+    val pendingPlay: Boolean = false,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val positionMs: Long = 0L,

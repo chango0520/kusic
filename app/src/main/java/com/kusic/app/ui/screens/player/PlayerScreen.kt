@@ -119,7 +119,7 @@ fun PlayerScreen(
             val playback = uiState.playback
             PlayerChromeState(
                 track = playback.currentTrack,
-                isPlaying = playback.isPlaying,
+                isPlaying = playback.isPlaying || playback.pendingPlay,
                 isBuffering = playback.isBuffering,
                 durationMs = playback.durationMs,
                 playMode = playback.playMode,
@@ -137,7 +137,7 @@ fun PlayerScreen(
         val playback = uiState.playback
         PlayerChromeState(
             track = playback.currentTrack,
-            isPlaying = playback.isPlaying,
+            isPlaying = playback.isPlaying || playback.pendingPlay,
             isBuffering = playback.isBuffering,
             durationMs = playback.durationMs,
             playMode = playback.playMode,
@@ -170,17 +170,17 @@ fun PlayerScreen(
         }
     }
 
-    val glowColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f)
+    val glowColor = artworkColor(track?.thumbCoverUrl.orEmpty())
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(androidx.compose.ui.graphics.lerp(glowColor, Color(0xFF10111B), .76f))
             .drawBehind {
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(glowColor, Color.Transparent),
-                        center = Offset(size.width / 2f, 0f),
-                        radius = size.maxDimension * 0.75f,
+                        center = Offset(size.width * .72f, size.height * .1f),
+                        radius = size.maxDimension * .94f,
                     ),
                 )
             },
@@ -347,50 +347,7 @@ fun PlayerScreen(
                         modifier = Modifier.size(32.dp),
                     )
                 }
-                val playShapeRadius by animateDpAsState(
-                    targetValue = if (chrome.isPlaying) 22.dp else 36.dp,
-                    animationSpec = KusicMotion.crispSpring(),
-                    label = "playButtonShape",
-                )
-                val playShape = RoundedCornerShape(playShapeRadius)
-                Surface(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(playShape)
-                        .clickable(onClick = viewModel::togglePlayPause),
-                    shape = playShape,
-                    color = MaterialTheme.colorScheme.primary,
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AnimatedContent(
-                            targetState = chrome.isPlaying,
-                            transitionSpec = {
-                                (
-                                    scaleIn(animationSpec = tween(KusicMotion.FAST_MS)) +
-                                        fadeIn(animationSpec = tween(KusicMotion.FAST_MS))
-                                    ) togetherWith (
-                                    scaleOut(animationSpec = tween(KusicMotion.FAST_MS)) +
-                                        fadeOut(animationSpec = tween(KusicMotion.FAST_MS))
-                                    )
-                            },
-                            label = "bigPlayPause",
-                        ) { playing ->
-                            Icon(
-                                imageVector = if (playing) {
-                                    Icons.Rounded.Pause
-                                } else {
-                                    Icons.Rounded.PlayArrow
-                                },
-                                contentDescription = if (playing) "暂停" else "播放",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(36.dp),
-                            )
-                        }
-                    }
-                }
+                MorphButton(chrome.isPlaying, viewModel::togglePlayPause)
                 IconButton(onClick = viewModel::playNext) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
@@ -502,6 +459,7 @@ private fun PlayerLyricsContent(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun PlaybackProgressSection(
     stateFlow: kotlinx.coroutines.flow.StateFlow<PlayerUiState>,
@@ -511,11 +469,19 @@ private fun PlaybackProgressSection(
     val uiState by stateFlow.collectAsStateWithLifecycle()
     val playback = uiState.playback
     val duration = playback.durationMs.coerceAtLeast(1L)
-    var isDragging by remember { mutableStateOf(false) }
+    var isDragging by remember(playback.currentTrack?.id) { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
 
     Column(modifier = modifier) {
+        val fraction = ((if (isDragging) dragValue else playback.positionMs.toFloat()) / duration).coerceIn(0f, 1f)
         Slider(
+            enabled = playback.durationMs > 0L,
+            thumb = { Box(Modifier.size(if(isDragging) 16.dp else 10.dp).background(Color.White, CircleShape)) },
+            track = {
+                Box(Modifier.fillMaxWidth().height(if(isDragging) 7.dp else 4.dp).clip(CircleShape).background(Color.White.copy(alpha=.24f))) {
+                    Box(Modifier.fillMaxWidth(fraction).fillMaxSize().background(Color.White))
+                }
+            },
             value = if (isDragging) {
                 dragValue
             } else {
@@ -527,7 +493,7 @@ private fun PlaybackProgressSection(
             },
             onValueChangeFinished = {
                 isDragging = false
-                onSeekTo(dragValue.toLong())
+                onSeekTo(dragValue.toLong().coerceIn(0L, duration))
             },
             valueRange = 0f..duration.toFloat(),
             modifier = Modifier.fillMaxWidth(),
@@ -537,7 +503,7 @@ private fun PlaybackProgressSection(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = formatTime(playback.positionMs),
+                text = formatTime(if (isDragging) dragValue.toLong() else playback.positionMs),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

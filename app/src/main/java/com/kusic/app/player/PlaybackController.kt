@@ -1,4 +1,5 @@
 package com.kusic.app.player
+import kotlinx.coroutines.ensureActive
 
 import android.content.ComponentName
 import android.content.Context
@@ -54,7 +55,13 @@ class PlaybackController(
     private var pendingSeekTargetMs: Long? = null
     private var seekHoldUntil: Long = 0L
 
+    private var resolving = false
+    private var qualityRevision = 0L
     private val playerListener = object : Player.Listener {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!resolving) _state.update { it.copy(pendingPlay = playWhenReady) }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update { it.copy(isPlaying = isPlaying) }
         }
@@ -175,12 +182,16 @@ class PlaybackController(
 
     private suspend fun startPlayback(track: Track) {
         scrobbleCurrentIfNeeded()
+        resolving = true
+        qualityRevision++
+        controller?.pause()
         scrobbledForCurrent = false
         prefetchTriggeredForTrack = false
         pendingSeekTargetMs = null
 
         _state.update {
             it.copy(
+                pendingPlay = true,
                 currentTrack = track,
                 queue = queueManager.queue(),
                 isBuffering = true,
@@ -199,10 +210,12 @@ class PlaybackController(
         val resolved = musicRepository.resolveSongUrl(track.id, quality)
 
         val player = controllerDeferred.await()
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        resolving = false
         if (player == null) {
             _state.update {
                 it.copy(
-                    isBuffering = false,
+                    isBuffering = false, pendingPlay = false,
                     errorMessage = "播放器未连接",
                 )
             }
@@ -211,7 +224,7 @@ class PlaybackController(
         if (resolved == null) {
             _state.update {
                 it.copy(
-                    isBuffering = false,
+                    isBuffering = false, pendingPlay = false,
                     errorMessage = "当前歌曲暂无可播放音源（可能需要会员或无版权）",
                 )
             }
@@ -226,8 +239,7 @@ class PlaybackController(
         }
         player.setMediaItem(buildMediaItem(track, resolved.url))
         player.prepare()
-        player.play()
-        _state.update { it.copy(isPlaying = true) }
+        if (_state.value.pendingPlay) player.play()
         persistStartupCache()
     }
 
@@ -239,6 +251,7 @@ class PlaybackController(
             .setArtworkUri(track.largeCoverUrl.takeIf { it.isNotBlank() }?.toUri())
             .build()
         return MediaItem.Builder()
+            .setMediaId(track.id.toString())
             .setUri(url)
             .setMediaMetadata(metadata)
             .build()
@@ -247,13 +260,17 @@ class PlaybackController(
     fun togglePlayPause() {
         mainScope.launch {
             val player = controllerDeferred.await() ?: return@launch
-            if (player.mediaItemCount == 0) {
+            if (resolving) {
+                _state.update { it.copy(pendingPlay = !it.pendingPlay) }
+                return@launch
+            }
+            if (player.mediaItemCount == 0 || player.currentMediaItem?.mediaId != _state.value.currentTrack?.id.toString()) {
                 val track = _state.value.currentTrack ?: return@launch
                 playJob?.cancel()
                 playJob = mainScope.launch { startPlayback(track) }
                 return@launch
             }
-            if (player.isPlaying) {
+            if (player.playWhenReady) {
                 player.pause()
                 _state.update { it.copy(isPlaying = false) }
             } else {
@@ -320,9 +337,12 @@ class PlaybackController(
                 return@launch
             }
             val player = controllerDeferred.await()
-            val position = _state.value.positionMs
-            val wasPlaying = _state.value.isPlaying
+            if (resolving) return@launch
+            val revision = ++qualityRevision
             val resolved = musicRepository.resolveSongUrl(track.id, newQuality)
+            if (revision != qualityRevision || track.id != _state.value.currentTrack?.id) return@launch
+            val position = _state.value.positionMs
+            val wasPlaying = player?.playWhenReady == true
             if (resolved == null) {
                 _state.update { it.copy(errorMessage = "音质切换失败") }
                 return@launch
