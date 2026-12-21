@@ -1,0 +1,26 @@
+name: Publish verified Kusic 1.3.2
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-132.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    if: github.repository == 'chango0520/kusic'
+    steps:
+      - name: Verify the original signed build and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v1.3.2 --jq .object.sha)" = 'a3c682baacae9a578afde924c125ad23bf700d5a'
+          gh api repos/$GH_REPO/actions/artifacts/17419656137/zip > verified.zip
+          echo '30df6a508184e67c5b251c063098a4e2d436b05b2da6cdbb5dcb7d41404f7ec1  verified.zip' | sha256sum -c -
+          apk=Kusic-v1.3.2-release.apk
+          unzip -q verified.zip "$apk" "$apk.sha256"
+          sha256sum -c "$apk.sha256"
+          gh release create v1.3.2 "$apk" "$apk.sha256" --verify-tag --title 'Kusic v1.3.2 · 后台播放与媒体会话' --notes '优化后台及熄屏播放：播放期间启用网络唤醒管理，提前排入下一曲，增加有限断流重试与音源刷新。补充标准系统媒体卡片回跳与音乐元数据。包含 1.3.1 的本地最近播放、首页修复和检查更新。不同系统的流体云展示和省电策略可能有差异。支持 Android 8.0 及以上，请下载 .apk 覆盖安装。'
