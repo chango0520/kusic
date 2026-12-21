@@ -1,4 +1,9 @@
 package com.kusic.app.ui.screens.search
+import com.kusic.app.model.Category
+import com.kusic.app.ui.screens.catalog.*
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.key
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 
@@ -72,6 +77,8 @@ private enum class SearchContentState {
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun SearchScreen(
+    openArtist: (Long)->Unit,
+    openAlbum: (Long)->Unit,
     viewModel: SearchViewModel = viewModel(),
     onBack: () -> Unit = {},
     onOpenPlayer: () -> Unit = {},
@@ -82,7 +89,7 @@ fun SearchScreen(
     val contentState = when {
         state.isSearching -> SearchContentState.Searching
         !state.hasSearched -> SearchContentState.Idle
-        state.results.isEmpty() -> SearchContentState.Empty
+        state.page.songs.isEmpty() && state.page.cards.isEmpty() -> SearchContentState.Empty
         else -> SearchContentState.Results
     }
 
@@ -163,6 +170,14 @@ fun SearchScreen(
             }
         }
 
+        val scroll = key(state.query) { Category.entries.map { rememberLazyListState() } }
+        if (state.hasSearched) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Category.entries.forEach { kind ->
+                    FilterChip(selected=state.category==kind, onClick={viewModel.select(kind)}, label={Text(kind.title)})
+                }
+            }
+        }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (contentState) {
                 SearchContentState.Idle -> {
@@ -262,21 +277,23 @@ fun SearchScreen(
                                 modifier = Modifier.size(48.dp),
                             )
                             Text(
-                                text = "没有找到相关歌曲",
+                                text = state.errorMessage ?: "没有找到相关${state.category.title}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                             )
+                            if (state.errorMessage != null) TextButton(onClick={viewModel.select(state.category)}) { Text("重试") }
                         }
                     }
                 }
                 SearchContentState.Results -> {
                     LazyColumn(
+                        state = scroll[state.category.ordinal],
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = navBottom + 96.dp),
                     ) {
                         items(
-                            items = state.results,
+                            items = state.page.songs,
                             key = { track -> track.id },
                         ) { track ->
                             TrackRow(
@@ -288,6 +305,24 @@ fun SearchScreen(
                                 onToggleLike = { viewModel.toggleLike(track) },
                                 modifier = Modifier,
                             )
+                        }
+                        if (state.category==Category.ARTIST) {
+                            items(state.page.cards,key={it.id}) { ArtistRow(it,openArtist) }
+                        } else if (state.category==Category.ALBUM) {
+                            val cards = state.page.cards
+                            items((cards.size+1)/2) { row ->
+                                Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=9.dp), horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                                    AlbumTile(cards[row*2],Modifier.weight(1f),openAlbum)
+                                    val right = cards.getOrNull(row*2+1)
+                                    if (right==null) Spacer(Modifier.weight(1f)) else AlbumTile(right,Modifier.weight(1f),openAlbum)
+                                }
+                            }
+                        }
+                        if (state.page.next!=null) item {
+                            TextButton(modifier=Modifier.fillMaxWidth(),enabled=!state.loadingMore,
+                                onClick={ viewModel.select(state.category,true) }) {
+                                Text(if(state.loadingMore) "加载中…" else if(state.errorMessage!=null) "重试" else "加载更多")
+                            }
                         }
                     }
                 }

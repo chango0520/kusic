@@ -6,7 +6,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kusic.app.KusicApp
-import com.kusic.app.model.Track
+import com.kusic.app.model.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +18,9 @@ import kotlinx.coroutines.launch
 
 data class SearchUiState(
     val query: String = "",
-    val results: List<Track> = emptyList(),
+    val category: Category = Category.SONG,
+    val page: CatalogPage = CatalogPage(),
+    val loadingMore: Boolean = false,
     val history: List<String> = emptyList(),
     val isSearching: Boolean = false,
     val hasSearched: Boolean = false,
@@ -31,7 +33,7 @@ data class SearchUiState(
 class SearchViewModel(application: Application) : AndroidViewModel(application) {
 
     private val container = (application as KusicApp).container
-    private val musicRepository = container.musicRepository
+    private val pages = mutableMapOf<Category, CatalogPage>()
     private val history = container.searchHistory
     private val playbackController = container.playbackController
 
@@ -59,33 +61,41 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
     fun onQueryChange(query: String) {
         searchJob?.cancel()
-        _state.update { it.copy(query = query, isSearching = false, hasSearched = false,
-            results = emptyList(), errorMessage = null) }
+        pages.clear()
+        _state.update { it.copy(query=query, isSearching=false, hasSearched=false, loadingMore=false,
+            page=CatalogPage(), errorMessage=null) }
     }
 
-    fun search(keyword: String = _state.value.query) {
-        val query = keyword.trim()
-        if (query.isEmpty()) return
-        _state.update {
-            it.copy(
-                query = query,
-                isSearching = true,
-                hasSearched = true,
-                errorMessage = null,
-            )
-        }
+    fun search(keyword: String = state.value.query) {
+        val word = keyword.trim()
+        if (word.isEmpty()) return
+        pages.clear()
+        history.submit(word)
+        _state.update { it.copy(query=word,hasSearched=true) }
+        select(Category.SONG)
+    }
+
+    fun select(kind: Category, append: Boolean = false) {
+        val word = state.value.query
+        val cached = pages[kind]
+        if (append && (cached?.next == null || state.value.loadingMore)) return
         searchJob?.cancel()
-        history.submit(query)
+        _state.update { it.copy(category=kind, page=cached ?: CatalogPage(), errorMessage=null,
+            isSearching=cached==null, loadingMore=append) }
+        if (!append && cached!=null) return
         searchJob = viewModelScope.launch {
-            val results = musicRepository.searchSongs(query)
-            ensureActive()
-            _state.update {
-                it.copy(
-                    results = results,
-                    isSearching = false,
-                    errorMessage = if (results.isEmpty()) "未找到相关歌曲" else null,
-                )
-            }
+            try {
+                val fresh = container.catalog.search(word,kind,cached?.next ?: 0)
+                ensureActive()
+                val merged = if (cached==null) fresh else {
+                    val songs = (cached.songs + fresh.songs).distinctBy { it.id }
+                    val cards = (cached.cards + fresh.cards).distinctBy { it.id }
+                    CatalogPage(songs,cards,fresh.next?.takeIf { songs.size>cached.songs.size || cards.size>cached.cards.size })
+                }
+                pages[kind]=merged
+                _state.update { it.copy(page=merged, isSearching=false, loadingMore=false) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+              catch (_:Exception) { _state.update { it.copy(isSearching=false,loadingMore=false,errorMessage="加载失败，请重试") } }
         }
     }
 
@@ -96,7 +106,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     fun removeHistory(word: String) = history.remove(word)
 
     fun playTrack(track: Track) {
-        playbackController.playFromRow(track, _state.value.results, 0L)
+        playbackController.playFromRow(track, _state.value.page.songs, 0L)
     }
 
     fun toggleLike(track: Track) {

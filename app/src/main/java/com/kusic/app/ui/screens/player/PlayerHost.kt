@@ -21,7 +21,7 @@ import com.kusic.app.ui.components.*
 import kotlinx.coroutines.flow.*
 
 @Composable
-internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
+internal fun PlayerHost(expanded: Boolean, onArtist: (Long)->Unit, onAlbum: (Long)->Unit, expand: (Boolean) -> Unit) {
     val vm: PlayerViewModel = viewModel()
     val ui: Triple<com.kusic.app.model.Track?,Boolean,Boolean>? by remember(vm) { vm.state.map { Triple(it.playback.currentTrack,it.playback.isPlaying || it.playback.pendingPlay,it.playback.isBuffering) }
         .distinctUntilChanged() }.collectAsStateWithLifecycle(null)
@@ -113,7 +113,7 @@ internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
                 }) {
                     MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFBBC6FF),onSurfaceVariant=Color(0xFFD5D6DE))) {
                         CompositionLocalProvider(LocalContentColor provides Color.White) {
-                            PlayerScreen(lyrics,{ lyrics=it }, if (lyrics && expanded) pull else Modifier,
+                            PlayerScreen(onArtist, onAlbum, lyrics,{ lyrics=it }, if (lyrics && expanded) pull else Modifier,
                                 Modifier.onSizeChanged { available = with(density) { it.height.toDp() } },tone,vm) { expand(false) }
                         }
                     }

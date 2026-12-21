@@ -19,7 +19,7 @@ class AppContainer(context: Context) {
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val localStorage: LocalStorage = LocalStorage(appContext)
     val searchHistory by lazy { com.kusic.app.data.SearchHistory(localStorage) }
-    val catalog by lazy { com.kusic.app.core.network.Catalog(apiClient) }
+    val catalog: com.kusic.app.core.network.Catalog
     val cookieJar: PersistentCookieJar
     val apiClient: NeteaseApiClient
     val authRepository: AuthRepository
@@ -33,6 +33,7 @@ class AppContainer(context: Context) {
         }
         cookieJar = PersistentCookieJar(localStorage, appScope, initialCookies)
         apiClient = NeteaseApiClient(cookieJar)
+        catalog = com.kusic.app.core.network.Catalog(apiClient)
         authRepository = AuthRepository(apiClient, localStorage, cookieJar)
         musicRepository = MusicRepository(apiClient, localStorage)
         favorites = com.kusic.app.data.Favorites(authRepository, musicRepository)

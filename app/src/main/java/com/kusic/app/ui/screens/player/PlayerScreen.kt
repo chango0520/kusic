@@ -1,4 +1,6 @@
 package com.kusic.app.ui.screens.player
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.key
@@ -108,6 +110,8 @@ private data class PlayerChromeState(
 
 @Composable
 fun PlayerScreen(
+    onArtist: (Long)->Unit,
+    onAlbum: (Long)->Unit,
     showLyrics: Boolean,
     setLyrics: (Boolean) -> Unit,
     headerGesture: Modifier,
@@ -276,7 +280,20 @@ fun PlayerScreen(
                     .padding(bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                var details by remember(track?.id) { mutableStateOf(false) }
+                if (details && track != null) {
+                    androidx.compose.material3.AlertDialog(onDismissRequest={details=false},title={Text("探索音乐")},
+                        text={Column(Modifier.verticalScroll(rememberScrollState())) {
+                            track.artistRefs.forEach { ref ->
+                                TextButton(onClick={details=false;onArtist(ref.id)}) { Text("歌手 · ${ref.name}") }
+                            }
+                            if (track.albumId>0) TextButton(onClick={details=false;onAlbum(track.albumId)}) {
+                                Text("专辑 · ${track.albumName}")
+                            }
+                        }},confirmButton={TextButton(onClick={details=false}) { Text("关闭") }})
+                }
+                Column(modifier = Modifier.weight(1f).clickable(enabled=track!=null && (track.albumId>0 || track.artistRefs.isNotEmpty()),
+                    onClickLabel="查看歌手与专辑") { details=true }) {
                     Text(
                         text = track?.name ?: "未在播放",
                         style = MaterialTheme.typography.titleLarge,

@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun TrackRow(
     track: Track,
+    number: Int? = null,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
     liked: Boolean = false,
@@ -80,7 +81,10 @@ fun TrackRow(
                     .size(48.dp)
                     .clip(KusicShapes.small),
             ) {
-                KusicImage(
+                if (number != null && !isCurrent) {
+                    Text(number.toString().padStart(2, '0'),Modifier.align(Alignment.Center),
+                        color=MaterialTheme.colorScheme.onSurfaceVariant, style=MaterialTheme.typography.bodyMedium)
+                } else if (number == null) KusicImage(
                     model = track.thumbCoverUrl,
                     contentDescription = track.name,
                     modifier = Modifier.fillMaxSize(),

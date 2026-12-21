@@ -57,6 +57,8 @@ fun KusicNavHost(container: AppContainer) {
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val openPlayer = { focus.clearFocus(); expanded = true }
+    val openArtist: (Long) -> Unit = { id -> navController.navigate("artist/$id") { launchSingleTop=true } }
+    val openAlbum: (Long) -> Unit = { id -> navController.navigate("album/$id") { launchSingleTop=true } }
     val showMiniPlayer = currentTrack != null &&
         currentRoute != "player" &&
         currentRoute != "login"
@@ -134,7 +136,16 @@ fun KusicNavHost(container: AppContainer) {
                 )
             }
             composable("search") {
-                SearchScreen(onOpenPlayer = openPlayer, onBack = { navController.popBackStack() })
+                SearchScreen(openArtist = openArtist, openAlbum = openAlbum, onOpenPlayer = openPlayer, onBack = { navController.popBackStack() })
+            }
+            listOf("artist", "album").forEach { kind ->
+                composable("$kind/{id}", arguments=listOf(navArgument("id") { type=NavType.LongType }),
+                    enterTransition={ slideInHorizontally(tween(330)) { it } },
+                    popExitTransition={ slideOutHorizontally(tween(280)) { it } },
+                ) { entry ->
+                    com.kusic.app.ui.screens.catalog.CatalogScreen(container, kind == "artist",
+                        entry.arguments?.getLong("id") ?: 0L, { navController.popBackStack() }, openPlayer, openArtist)
+                }
             }
             composable("settings",
                 enterTransition = { slideInHorizontally(tween(330)) { it } },
@@ -156,6 +167,8 @@ fun KusicNavHost(container: AppContainer) {
             }
         }
 
-        if (showMiniPlayer) com.kusic.app.ui.screens.player.PlayerHost(expanded) { expanded = it }
+        if (showMiniPlayer) com.kusic.app.ui.screens.player.PlayerHost(expanded,
+            onArtist = { expanded=false; openArtist(it) }, onAlbum = { expanded=false; openAlbum(it) }
+        ) { expanded = it }
     }
 }
