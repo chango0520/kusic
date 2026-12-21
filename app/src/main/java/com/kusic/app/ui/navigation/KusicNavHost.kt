@@ -106,6 +106,7 @@ fun KusicNavHost(container: AppContainer) {
                 },
             ) {
                 HomeScreen(
+                    onOpenSettings = { navController.navigate("settings") },
                     onOpenSearch = { navController.navigate("search") },
                     onOpenPlaylist = { playlist ->
                         val encodedName = Uri.encode(playlist.name)
@@ -134,6 +135,18 @@ fun KusicNavHost(container: AppContainer) {
             }
             composable("search") {
                 SearchScreen(onOpenPlayer = openPlayer, onBack = { navController.popBackStack() })
+            }
+            composable("settings",
+                enterTransition = { slideInHorizontally(tween(330)) { it } },
+                popExitTransition = { slideOutHorizontally(tween(280)) { it } },
+            ) { entry ->
+                val owner = remember(entry) { navController.getBackStackEntry("home") }
+                com.kusic.app.ui.screens.settings.SettingsScreen(
+                    container = container,
+                    home = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = owner),
+                    back = { navController.popBackStack() },
+                    login = { navController.navigate("login") { popUpTo("home") } },
+                )
             }
             composable("login") {
                 LoginScreen(

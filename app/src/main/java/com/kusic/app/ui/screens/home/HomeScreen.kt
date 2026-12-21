@@ -75,6 +75,7 @@ import com.kusic.app.ui.theme.KusicShapes
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
+    onOpenSettings: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenPlaylist: (Playlist) -> Unit = {},
     onOpenLogin: () -> Unit = {},
@@ -101,8 +102,7 @@ fun HomeScreen(
                 item {
                     HomeHeader(
                         user = state.user,
-                        onOpenLogin = onOpenLogin,
-                        onLogout = viewModel::logout,
+                        onOpenSettings = onOpenSettings,
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
@@ -195,14 +195,10 @@ fun HomeScreen(
 @Composable
 private fun HomeHeader(
     user: UserProfile?,
-    onOpenLogin: () -> Unit,
-    onLogout: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val loggedIn = user != null && user.isLoggedIn
-    var menuExpanded by remember { mutableStateOf(false) }
-    var showLogoutDialog by remember { mutableStateOf(false) }
-
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -221,13 +217,7 @@ private fun HomeHeader(
             Surface(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .clickable {
-                        if (loggedIn) {
-                            menuExpanded = true
-                        } else {
-                            onOpenLogin()
-                        }
-                    },
+                    .clickable(onClickLabel = "打开设置", onClick = onOpenSettings),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
@@ -240,7 +230,7 @@ private fun HomeHeader(
                     if (avatarUrl.isNotBlank()) {
                         KusicImage(
                             model = avatarUrl,
-                            contentDescription = user?.nickname,
+                            contentDescription = "打开设置",
                             modifier = Modifier.size(32.dp),
                             shape = CircleShape,
                         )
@@ -270,67 +260,7 @@ private fun HomeHeader(
                     )
                 }
             }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-            ) {
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(
-                                text = user?.nickname?.takeIf { it.isNotBlank() } ?: "已登录",
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            if (user?.isVip == true) {
-                                Text(
-                                    text = "网易云 VIP",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    },
-                    onClick = {},
-                    enabled = false,
-                )
-                DropdownMenuItem(
-                    text = { Text("退出登录") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Logout,
-                            contentDescription = null,
-                        )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        showLogoutDialog = true
-                    },
-                )
-            }
         }
-    }
-
-    if (showLogoutDialog) {
-        AlertDialog(
-            onDismissRequest = { showLogoutDialog = false },
-            title = { Text("退出登录") },
-            text = { Text("确定要退出当前账号吗？退出后将无法同步歌单与红心。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showLogoutDialog = false
-                        onLogout()
-                    },
-                ) {
-                    Text("退出")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLogoutDialog = false }) {
-                    Text("取消")
-                }
-            },
-        )
     }
 }
 
