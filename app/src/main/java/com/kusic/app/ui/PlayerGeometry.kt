@@ -22,3 +22,9 @@ internal fun lyricIndex(lines:List<LyricLine>, position:Long):Int {
 
 /** Leave room for a line to settle before the next cue. */
 internal fun lyricDurationMs(gap: Long): Int = (gap.coerceIn(0L, 1600L) * 0.21 + 72).toInt().coerceIn(100, 400)
+
+// Width and bottom inset settle before the leading edge reaches the status bar.
+internal fun waveSpread(progress: Float): Float {
+    val t = (progress / .34f).coerceIn(0f, 1f)
+    return 1f - (1f - t) * (1f - t)
+}

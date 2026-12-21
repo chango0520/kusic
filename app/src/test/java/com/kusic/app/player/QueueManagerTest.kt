@@ -10,6 +10,21 @@ import org.junit.Test
 import kotlin.random.Random
 
 class QueueManagerTest {
+    @Test fun artNeighborsFollowManualOrderWithoutMovingCursor() {
+        val q = QueueManager(Random(7))
+        val list = tracks(1,2,3,4).map { it.copy(coverUrl="https://example.com/${it.id}") }
+        for (mode in PlayMode.values()) {
+            q.setQueue(list, 1L, mode)
+            val covers = q.adjacentArtwork()
+            assertEquals(1L, q.currentTrack()?.id)
+            assertEquals(q.peekNextTrack(true)?.largeCoverUrl, covers.first())
+            assertEquals(q.moveToPrevious()?.largeCoverUrl, covers.last())
+        }
+        q.setQueue(list.take(2),1L,PlayMode.SEQUENTIAL)
+        assertEquals(1,q.adjacentArtwork().size)
+        q.setQueue(list.take(1),1L,PlayMode.SEQUENTIAL)
+        assertEquals(0,q.adjacentArtwork().size)
+    }
 
     private fun track(id: Long) = Track(id = id, name = "t$id", artists = "a")
 

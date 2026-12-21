@@ -112,6 +112,7 @@ fun PlayerScreen(
     setLyrics: (Boolean) -> Unit,
     headerGesture: Modifier,
     anchor: Modifier,
+    glowColor: Color,
     viewModel: PlayerViewModel = viewModel(),
     onBack: () -> Unit = {},
 ) {
@@ -172,7 +173,7 @@ fun PlayerScreen(
         }
     }
 
-    val glowColor = artworkColor(track?.thumbCoverUrl.orEmpty())
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -401,6 +402,7 @@ fun PlayerScreen(
             .collectAsStateWithLifecycle(stateFlow.value.playback.queue)
         QueueBottomSheet(
             queue = queue,
+            tone = glowColor,
             currentTrackId = track?.id,
             playMode = chrome.playMode,
             onSelectTrack = { selected -> viewModel.selectTrack(selected) },

@@ -5,6 +5,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlayerGeometryTest {
+    @Test fun spreadFinishesEarly() {
+        assertEquals(0f,waveSpread(0f),.001f)
+        assertEquals(.75f,waveSpread(.17f),.001f)
+        assertEquals(1f,waveSpread(.34f),.001f)
+        assertEquals(1f,waveSpread(1f),.001f)
+    }
     @Test fun timingBoundsAndFastCues() {
         assertEquals(100, lyricDurationMs(0))
         assertEquals(135, lyricDurationMs(300))

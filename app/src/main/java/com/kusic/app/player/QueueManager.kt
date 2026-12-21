@@ -69,6 +69,15 @@ class QueueManager(private val random: Random = Random.Default) {
         return currentTrack()
     }
 
+    fun adjacentArtwork(): List<String> {
+        if (playOrder.size < 2) return emptyList()
+        val previous = originalQueue[playOrder[(orderCursor + playOrder.size - 1) % playOrder.size]]
+        return listOfNotNull(peekNextTrack(manual = true), previous)
+            .map { it.largeCoverUrl }
+            .filter { it.isNotBlank() && it != currentTrack()?.largeCoverUrl }
+            .distinct()
+    }
+
     fun moveToPrevious(): Track? {
         if (playOrder.isEmpty()) return null
         orderCursor = (orderCursor - 1 + playOrder.size) % playOrder.size

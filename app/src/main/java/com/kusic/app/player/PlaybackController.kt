@@ -120,6 +120,7 @@ class PlaybackController(
             it.copy(
                 currentTrack = lastTrack,
                 queue = queueManager.queue(),
+                adjacentArtwork = queueManager.adjacentArtwork(),
                 positionMs = 0L,
                 durationMs = lastTrack.durationMs,
                 isPlaying = false,
@@ -159,8 +160,7 @@ class PlaybackController(
             } else if (queueManager.queue().none { it.id == track.id }) {
                 queueManager.setQueue(listOf(track), track.id, mode)
             }
-            currentSourceId = sourceId
-            startPlayback(track)
+            startPlayback(track, sourceId)
         }
     }
 
@@ -191,8 +191,9 @@ class PlaybackController(
         }
     }
 
-    private suspend fun startPlayback(track: Track) {
+    private suspend fun startPlayback(track: Track, sourceId: Long = currentSourceId) {
         scrobbleCurrentIfNeeded()
+        currentSourceId = sourceId
         resolving = true
         qualityRevision++
         controller?.pause()
@@ -205,6 +206,7 @@ class PlaybackController(
                 pendingPlay = true,
                 currentTrack = track,
                 queue = queueManager.queue(),
+                adjacentArtwork = queueManager.adjacentArtwork(),
                 isBuffering = true,
                 isPlaying = false,
                 positionMs = 0L,
@@ -313,7 +315,7 @@ class PlaybackController(
 
     fun setPlayMode(mode: PlayMode) {
         queueManager.setPlayMode(mode)
-        _state.update { it.copy(playMode = mode) }
+        _state.update { it.copy(playMode = mode, adjacentArtwork = queueManager.adjacentArtwork()) }
         mainScope.launch {
             val settings = localStorage.loadSettings().copy(playMode = mode)
             localStorage.saveSettings(settings)
@@ -407,14 +409,17 @@ class PlaybackController(
         }
     }
 
-    private suspend fun scrobbleCurrentIfNeeded() {
+    private fun scrobbleCurrentIfNeeded() {
         if (scrobbledForCurrent) return
         val snapshot = _state.value
         val track = snapshot.currentTrack ?: return
         val seconds = (snapshot.positionMs / 1000L).toInt()
         if (seconds < SCROBBLE_MIN_SECONDS) return
         scrobbledForCurrent = true
-        musicRepository.scrobbleTrack(track.id, currentSourceId, seconds)
+        val source = currentSourceId
+        mainScope.launch(Dispatchers.IO) {
+            musicRepository.scrobbleTrack(track.id, source, seconds)
+        }
     }
 
     private fun persistStartupCache() {

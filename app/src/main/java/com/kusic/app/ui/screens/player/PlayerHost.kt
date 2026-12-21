@@ -54,7 +54,11 @@ internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
     BackHandler(expanded) { expand(false) }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val tone = artworkColor(track.thumbCoverUrl)
     val surface = MaterialTheme.colorScheme.background
+    val barColor = lerp(MaterialTheme.colorScheme.surface, tone, if (surface.luminance() < .35f) .40f else .09f)
+    val large = p > .05f && !lyrics
+    if (large && expanded) WarmArtwork(vm)
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = maxWidth
@@ -62,10 +66,15 @@ internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
         val travel = with(density) { height.toPx() * .72f }
         val speed = with(density) { 650.dp.toPx() }
         val vertical = rememberDraggableState { dy -> drag = ((drag ?: settle.value) - dy / travel).coerceIn(0f,1f) }
-        val panelWidth = width - 24.dp * (1-p)
-        val panelHeight = 68.dp + (height - 68.dp) * p
-        val shape = RoundedCornerShape(26.dp * (1-p))
+        val spread = com.kusic.app.ui.waveSpread(p)
+        val inset = 12.dp * (1f - spread)
+        val panelWidth = width - inset * 2
         val miniY = height - bottom - 80.dp
+        val panelTop = miniY * (1f - p)
+        val panelHeight = height - panelTop - (bottom + 12.dp) * (1f - spread)
+        val topRadius = 26.dp * (1f - p)
+        val shape = RoundedCornerShape(topStart = topRadius, topEnd = topRadius,
+            bottomStart = 26.dp * (1f - spread), bottomEnd = 26.dp * (1f - spread))
         var available by remember(width,height) { mutableStateOf((height-top-bottom-280.dp).coerceAtLeast(1.dp)) }
         val side = minOf(width * .85f, 360.dp, (available-32.dp).coerceAtLeast(1.dp))
         val endSize = side + (40.dp-side)*l
@@ -93,19 +102,19 @@ internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
             })
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(116.dp+bottom)
             .background(Brush.verticalGradient(listOf(Color.Transparent,surface))))
-        Surface(Modifier.offset(x=(width-panelWidth)/2,y=miniY*(1-p)).size(panelWidth,panelHeight)
-            .then(if (lyrics && expanded) Modifier else pull), shape=shape, color=MaterialTheme.colorScheme.surface, shadowElevation=5.dp*(1-p)) {
+        Surface(Modifier.offset(x=inset,y=panelTop).size(panelWidth,panelHeight)
+            .then(if (lyrics && expanded) Modifier else pull), shape=shape, color=lerp(barColor, tone, spread), contentColor=MaterialTheme.colorScheme.onSurface, shadowElevation=5.dp*(1-spread)) {
             Box(Modifier.fillMaxSize()) {
                 if (p < .26f) Box(Modifier.graphicsLayer { alpha=(1-4*p).coerceAtLeast(0f) }.then(swipe)) {
                     MiniPlayerBar(track,ui?.second==true,vm,{queue=true},open)
                 }
                 if (p > 0f) Box(Modifier.requiredSize(width,height).graphicsLayer {
-                    alpha = p
+                    alpha = (p / .40f).coerceAtMost(1f)
                 }) {
                     MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFBBC6FF),onSurfaceVariant=Color(0xFFD5D6DE))) {
                         CompositionLocalProvider(LocalContentColor provides Color.White) {
                             PlayerScreen(lyrics,{ lyrics=it }, if (lyrics && expanded) pull else Modifier,
-                                Modifier.onSizeChanged { available = with(density) { it.height.toDp() } },vm) { expand(false) }
+                                Modifier.onSizeChanged { available = with(density) { it.height.toDp() } },tone,vm) { expand(false) }
                         }
                     }
                 }
@@ -118,17 +127,13 @@ internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
             .clickable(interactionSource=remember { androidx.compose.foundation.interaction.MutableInteractionSource() },indication=null) {
                 if (p<.5f) open() else lyrics=!lyrics
             }) {
-            androidx.compose.animation.Crossfade(track, animationSpec=tween(320),label="artwork") { song ->
-            KusicImage(song.thumbCoverUrl,song.name,Modifier.fillMaxSize())
-            if (p>.05f) coil.compose.AsyncImage(model=song.largeCoverUrl,contentDescription=null,
-                contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
-            }
+            PlayerArtwork(track, large)
             if (buffering) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp),color=Color.White)
         }
     }
     if (queue) {
         val items by remember(vm) { vm.state.map { it.playback.queue to it.playback.playMode }
             .distinctUntilChanged() }.collectAsStateWithLifecycle(vm.state.value.playback.let { it.queue to it.playMode })
-        QueueBottomSheet(items.first, track.id, items.second, vm::selectTrack, vm::cyclePlayMode) { queue = false }
+        QueueBottomSheet(items.first, track.id, items.second, vm::selectTrack, vm::cyclePlayMode, tone) { queue = false }
     }
 }

@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kusic.app.model.PlayMode
@@ -44,8 +45,13 @@ fun QueueBottomSheet(
     playMode: PlayMode,
     onSelectTrack: (Track) -> Unit,
     onCyclePlayMode: () -> Unit,
+    tone: Color,
     onDismiss: () -> Unit,
 ) {
+    val base = MaterialTheme.colorScheme.surface
+    val dark = base.luminance() < .35f
+    val sheetColor = androidx.compose.ui.graphics.lerp(base, tone, if (dark) .40f else .09f)
+    val accent = androidx.compose.ui.graphics.lerp(tone, if (dark) Color.White else Color.Black, if (dark) .68f else .23f)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var dismissing by remember { mutableStateOf(false) }
@@ -70,7 +76,8 @@ fun QueueBottomSheet(
         onDismissRequest = { dismissAnimated() },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = sheetColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
             modifier = Modifier
@@ -88,7 +95,7 @@ fun QueueBottomSheet(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onCyclePlayMode) {
-                    Text(playMode.label)
+                    Text(playMode.label, color = accent)
                 }
             }
             LazyColumn(
@@ -113,7 +120,7 @@ fun QueueBottomSheet(
                             },
                         shape = RoundedCornerShape(14.dp),
                         color = if (isCurrent) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                            accent.copy(alpha = .14f)
                         } else {
                             Color.Transparent
                         },
@@ -130,7 +137,7 @@ fun QueueBottomSheet(
                                     text = track.name,
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = if (isCurrent) {
-                                        MaterialTheme.colorScheme.primary
+                                        accent
                                     } else {
                                         MaterialTheme.colorScheme.onSurface
                                     },
@@ -145,7 +152,7 @@ fun QueueBottomSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (isCurrent) Text("当前",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+                            if (isCurrent) Text("当前",style=MaterialTheme.typography.labelSmall,color=accent)
                         }
                     }
                 }

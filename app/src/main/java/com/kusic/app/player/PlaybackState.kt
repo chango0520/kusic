@@ -7,6 +7,7 @@ import com.kusic.app.model.Track
 
 data class PlaybackState(
     val currentTrack: Track? = null,
+    val adjacentArtwork: List<String> = emptyList(),
     val queue: List<Track> = emptyList(),
     val pendingPlay: Boolean = false,
     val isPlaying: Boolean = false,
