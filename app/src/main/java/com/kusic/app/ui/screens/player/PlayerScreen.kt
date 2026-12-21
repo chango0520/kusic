@@ -457,7 +457,7 @@ fun PlayerScreen(
 
     if (showQueueSheet) {
         QueueBottomSheet(
-            queue = stateFlow.value.queue,
+            queue = stateFlow.value.playback.queue,
             currentTrackId = track?.id,
             playMode = chrome.playMode,
             onSelectTrack = { selected -> viewModel.selectTrack(selected) },
