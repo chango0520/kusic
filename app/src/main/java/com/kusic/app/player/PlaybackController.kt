@@ -131,10 +131,11 @@ class PlaybackController(
     }
 
     private fun loadLyrics(track: Track) {
+        _state.update { it.copy(loadingLyrics = true) }
         mainScope.launch {
             val lyrics = musicRepository.getLyrics(track.id)
             _state.update {
-                if (it.currentTrack?.id == track.id) it.copy(lyrics = lyrics) else it
+                if (it.currentTrack?.id == track.id) it.copy(lyrics = lyrics, loadingLyrics = false) else it
             }
         }
     }

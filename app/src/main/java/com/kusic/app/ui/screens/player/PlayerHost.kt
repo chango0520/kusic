@@ -87,7 +87,7 @@ internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
             onDragStopped = { velocity ->
                 val fraction = drag ?: settle.value
                 settle.snapTo(fraction)
-                val show = if (kotlin.math.abs(velocity)>speed) velocity<0 else fraction>.5f
+                val show = com.kusic.app.ui.expandAfterDrag(fraction, velocity, speed)
                 drag = null
                 if (show) open() else expand(false)
             })
@@ -102,7 +102,7 @@ internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
                 if (p > 0f || queue) Box(Modifier.requiredSize(width,height).graphicsLayer {
                     alpha = p
                 }) {
-                    MaterialTheme(colorScheme=darkColorScheme(primary=Color.White,onSurfaceVariant=Color(0xFFD5D6DE))) {
+                    MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFBBC6FF),onSurfaceVariant=Color(0xFFD5D6DE))) {
                     PlayerScreen(lyrics,{ lyrics=it },queue,{queue=false},
                         Modifier.onSizeChanged { available = with(density) { it.height.toDp() } },vm) { expand(false) }
                     }

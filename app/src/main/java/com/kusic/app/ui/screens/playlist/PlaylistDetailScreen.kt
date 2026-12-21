@@ -98,8 +98,7 @@ fun PlaylistDetailScreen(
     var center by remember { mutableFloatStateOf(Float.MAX_VALUE) }
     val fold by remember(edge, span) { derivedStateOf {
         if (listState.firstVisibleItemIndex > 0) 1f else {
-            val u = ((edge + span - center) / span).coerceIn(0f, 1f)
-            u * u * (3 - 2 * u)
+            com.kusic.app.ui.titleFold(edge, span, center)
         }
     } }
     var filtering by rememberSaveable { mutableStateOf(false) }

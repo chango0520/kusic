@@ -17,6 +17,7 @@ data class PlaybackState(
     val targetQuality: AudioQuality = AudioQuality.EXHIGH,
     val actualQuality: AudioQuality? = null,
     val trialEndSec: Int? = null,
+    val loadingLyrics: Boolean = false,
     val lyrics: List<LyricLine> = emptyList(),
     val showTranslation: Boolean = true,
     val errorMessage: String? = null,

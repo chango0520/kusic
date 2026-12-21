@@ -1,4 +1,9 @@
 package com.kusic.app.ui.screens.player
+import androidx.compose.runtime.*
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.graphics.TransformOrigin
+import kotlinx.coroutines.flow.first
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
@@ -66,33 +71,33 @@ fun LyricView(
         return
     }
 
-    val activeIndex = remember(lyrics, positionMs) {
-        lyrics.indexOfLast { it.timeMs <= positionMs + 120L }.coerceAtLeast(0)
-    }
+    val activeIndex = remember(lyrics, positionMs) { com.kusic.app.ui.lyricIndex(lyrics,positionMs) }
     val listState = rememberLazyListState()
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
-    var dragEndedAt by remember { mutableLongStateOf(0L) }
+    var manual by remember { mutableStateOf(false) }
+    var initial by remember(lyrics,showTranslation) { mutableStateOf(true) }
     val haptic = LocalHapticFeedback.current
-
     LaunchedEffect(isDragged) {
-        if (!isDragged) {
-            dragEndedAt = SystemClock.elapsedRealtime()
+        if (isDragged) manual = true
+        else if (manual) {
+            snapshotFlow { listState.isScrollInProgress }.first { !it }
+            delay(1900L)
+            manual = false
         }
     }
-
-    LaunchedEffect(activeIndex, isDragged) {
-        if (isDragged) return@LaunchedEffect
-        val remaining = dragEndedAt + 1500L - SystemClock.elapsedRealtime()
-        if (dragEndedAt > 0L && remaining > 0L) {
-            delay(remaining)
-        }
-        if (!isDragged) {
-            listState.animateScrollToItem(activeIndex)
-        }
-    }
-
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val verticalPadding = maxHeight * 0.4f
+        val verticalPadding = maxHeight * .44f
+        LaunchedEffect(activeIndex, manual, isDragged, showTranslation, maxHeight, lyrics) {
+            if (manual || isDragged) return@LaunchedEffect
+            withFrameNanos { }
+            val jump = initial || listState.layoutInfo.visibleItemsInfo.none { it.index == activeIndex }
+            if (jump) listState.scrollToItem(activeIndex)
+            val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
+                ?: return@LaunchedEffect
+            val delta = row.offset + row.size / 2f
+            if (initial) listState.scrollBy(delta) else listState.animateScrollBy(delta, tween(340))
+            initial = false
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -110,7 +115,7 @@ fun LyricView(
                         blendMode = BlendMode.DstIn,
                     )
                 },
-            contentPadding = PaddingValues(top = verticalPadding, bottom = verticalPadding),
+            contentPadding = PaddingValues(top = verticalPadding, bottom = maxHeight * .56f),
         ) {
             itemsIndexed(
                 items = lyrics,
@@ -121,13 +126,13 @@ fun LyricView(
                     targetValue = if (isActive) {
                         MaterialTheme.colorScheme.onSurface
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        Color.White.copy(alpha = when (kotlin.math.abs(activeIndex-index)) { 1 -> .68f; 2 -> .48f; else -> .34f })
                     },
                     animationSpec = KusicMotion.standardTween(),
                     label = "lyricColor",
                 )
                 val lineScale by animateFloatAsState(
-                    targetValue = if (isActive) 1.06f else 1.0f,
+                    targetValue = if (isActive) 1f else .92f,
                     animationSpec = KusicMotion.crispSpring(),
                     label = "lyricScale",
                 )
@@ -135,22 +140,24 @@ fun LyricView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
-                            scaleX = lineScale
+                            transformOrigin = TransformOrigin(0f,.5f)
+                        scaleX = lineScale
                             scaleY = lineScale
                         }
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            manual = false
                             onSeekTo(line.timeMs)
                         }
-                        .padding(horizontal = 24.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .padding(horizontal = 26.dp, vertical = 11.dp),
+                    horizontalAlignment = Alignment.Start,
                 ) {
                     Text(
                         text = line.text,
-                        fontSize = 17.sp,
-                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 23.sp,
+                        lineHeight = 31.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = textColor,
-                        textAlign = TextAlign.Center,
+                        textAlign = TextAlign.Start,
                     )
                     AnimatedVisibility(
                         visible = showTranslation && line.translation.isNotBlank(),
@@ -159,13 +166,14 @@ fun LyricView(
                     ) {
                         Text(
                             text = line.translation,
-                            fontSize = 13.sp,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp,
                             color = if (isActive) {
-                                MaterialTheme.colorScheme.primary
+                                Color.White.copy(alpha = .87f)
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                textColor
                             },
-                            textAlign = TextAlign.Center,
+                            textAlign = TextAlign.Start,
                             modifier = Modifier.padding(top = 2.dp),
                         )
                     }

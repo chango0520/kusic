@@ -1,4 +1,7 @@
 package com.kusic.app.ui.screens.player
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.key
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -205,16 +208,10 @@ fun PlayerScreen(
                         contentDescription = "收起播放器",
                     )
                 }
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = "正在播放",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                if (showLyrics) Column(Modifier.align(Alignment.CenterStart).padding(start=108.dp,end=82.dp)) {
+                    Text(track?.name.orEmpty(),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold)
+                    Text(track?.artists.orEmpty(),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp,color=Color.White.copy(alpha=.72f))
+                } else Text("正在播放",modifier=Modifier.align(Alignment.Center),fontSize=13.sp)
                 val badge = (chrome.actualQuality ?: chrome.targetQuality).badgeText
                 Surface(
                     modifier = Modifier
@@ -274,7 +271,7 @@ fun PlayerScreen(
                 }
             }
 
-            Row(
+            if (!showLyrics) Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
@@ -297,7 +294,7 @@ fun PlayerScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (track != null) com.kusic.app.ui.components.KusicLikeButton(chrome.isLiked, true, viewModel::toggleLike)
+                if (track != null) key(track.id) { com.kusic.app.ui.components.KusicLikeButton(chrome.isLiked, true, viewModel::toggleLike) }
         }
 
         PlaybackProgressSection(
@@ -362,6 +359,12 @@ fun PlayerScreen(
                     )
                 }
             }
+            if (!showLyrics && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 560) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center) {
+                    TextButton(onClick={setLyrics(true)}) { Text("歌词",color=Color.White) }
+                    TextButton(onClick={showQualitySheet=true}) { Text("音质",color=Color.White) }
+                }
+            }
         }
 
         SnackbarHost(
@@ -405,56 +408,18 @@ private fun PlayerLyricsContent(
 ) {
     val uiState by stateFlow.collectAsStateWithLifecycle()
     val playback = uiState.playback
-    Box(modifier = Modifier.fillMaxSize()) {
-        LyricView(
-            lyrics = playback.lyrics,
-            positionMs = playback.positionMs,
-            showTranslation = playback.showTranslation,
-            onSeekTo = onSeekTo,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Surface(
-                modifier = Modifier
-                    .clip(KusicShapes.extraLarge)
-                    .clickable(onClick = onToggleTranslation),
-                shape = KusicShapes.extraLarge,
-                color = if (playback.showTranslation) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-            ) {
-                Text(
-                    text = "译",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (playback.showTranslation) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) {
+            if (playback.loadingLyrics) Text("正在载入歌词…")
+            else key(playback.currentTrack?.id) {
+                LyricView(playback.lyrics,playback.positionMs,playback.showTranslation,onSeekTo,Modifier.fillMaxSize())
             }
-            Surface(
-                modifier = Modifier
-                    .clip(KusicShapes.extraLarge)
-                    .clickable(onClick = onShowCover),
-                shape = KusicShapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Text(
-                    text = "封面",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center) {
+            if (remember(playback.lyrics) { playback.lyrics.any { it.translation.isNotBlank() } }) {
+                TextButton(onClick=onToggleTranslation) { Text(if(playback.showTranslation) "译 ✓" else "译",color=Color.White) }
             }
+            TextButton(onClick=onShowCover) { Text("封面",color=Color.White) }
         }
     }
 }

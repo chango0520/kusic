@@ -1,5 +1,6 @@
 package com.kusic.app.ui.screens.home
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.Color
 
@@ -206,7 +207,7 @@ private fun HomeHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(34.dp).background(Brush.linearGradient(listOf(Color(0xFF879CFF),Color(0xFF4346B5))), KusicShapes.small), contentAlignment = Alignment.Center) {
-            Text("ıK", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            Icon(androidx.compose.ui.res.painterResource(com.kusic.app.R.drawable.kusic_mark), null, Modifier.size(34.dp).graphicsLayer { scaleX = 1.5f; scaleY = 1.5f }, tint = Color.White)
         }
         Spacer(Modifier.width(8.dp))
         Text(

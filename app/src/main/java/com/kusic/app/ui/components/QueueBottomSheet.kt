@@ -1,4 +1,5 @@
 package com.kusic.app.ui.components
+import androidx.compose.foundation.layout.size
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -61,7 +62,7 @@ fun QueueBottomSheet(
     val currentIndex = queue.indexOfFirst { it.id == currentTrackId }
     LaunchedEffect(Unit) {
         if (currentIndex > 0) {
-            listState.scrollToItem(currentIndex)
+            listState.scrollToItem((currentIndex - 2).coerceAtLeast(0))
         }
     }
 
@@ -98,7 +99,7 @@ fun QueueBottomSheet(
             ) {
                 itemsIndexed(
                     items = queue,
-                    key = { _, track -> track.id },
+                    key = { i, track -> "${track.id}:$i" },
                 ) { index, track ->
                     val isCurrent = track.id == currentTrackId
                     Surface(
@@ -123,12 +124,7 @@ fun QueueBottomSheet(
                                 .padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "${index + 1}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.width(28.dp),
-                            )
+                            KusicImage(track.thumbCoverUrl,null,Modifier.padding(end=12.dp).size(40.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = track.name,
@@ -149,6 +145,7 @@ fun QueueBottomSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            if (isCurrent) Text("当前",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

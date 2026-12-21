@@ -11,7 +11,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -59,7 +63,7 @@ fun QualityPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
         ) {
             Text(
@@ -67,6 +71,9 @@ fun QualityPickerSheet(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
+            if (actualQuality != null && actualQuality != currentTarget) {
+                Text("目标 ${currentTarget.badgeText} · 实际 ${actualQuality.badgeText}", style=MaterialTheme.typography.bodySmall)
+            }
             AudioQuality.entries.forEach { quality ->
                 val selected = quality == currentTarget
                 Surface(
@@ -88,13 +95,9 @@ fun QualityPickerSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(
-                            selected = selected,
-                            onClick = null,
-                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -125,6 +128,7 @@ fun QualityPickerSheet(
                                 )
                             }
                         }
+                        if (selected) Icon(Icons.Rounded.Check, "目标音质", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }

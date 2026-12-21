@@ -1,0 +1,21 @@
+package com.kusic.app.ui
+
+import com.kusic.app.model.LyricLine
+
+internal fun titleFold(edge:Float, span:Float, center:Float):Float {
+    val u=((edge+span-center)/span.coerceAtLeast(1f)).coerceIn(0f,1f)
+    return u*u*(3-2*u)
+}
+
+internal fun expandAfterDrag(progress:Float, speed:Float, threshold:Float) =
+    if (kotlin.math.abs(speed)>threshold) speed<0 else progress>.5f
+
+internal fun lyricIndex(lines:List<LyricLine>, position:Long):Int {
+    var left=0
+    var right=lines.size
+    while(left<right) {
+        val mid=(left+right) ushr 1
+        if(lines[mid].timeMs<=position+120L) left=mid+1 else right=mid
+    }
+    return (left-1).coerceAtLeast(0)
+}
