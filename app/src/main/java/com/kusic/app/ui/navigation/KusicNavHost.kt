@@ -55,6 +55,7 @@ fun KusicNavHost(container: AppContainer) {
         playbackStateFlow.map { it.currentTrack }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = playbackStateFlow.value.currentTrack)
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(currentTrack) { if (currentTrack == null) expanded = false }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val openPlayer = { focus.clearFocus(); expanded = true }
     val openArtist: (Long) -> Unit = { id -> navController.navigate("artist/$id") { launchSingleTop=true } }

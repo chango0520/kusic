@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -34,13 +35,22 @@ import kotlin.math.abs
 @UnstableApi
 class PlaybackController(
     context: Context,
+    private val catalog: com.kusic.app.core.network.Catalog,
     private val musicRepository: MusicRepository,
     private val authRepository: AuthRepository,
     private val localStorage: LocalStorage,
 ) {
     private val appContext = context.applicationContext
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val queueManager = QueueManager()
+    private var queueManager = QueueManager()
+    private data class HeartSession(
+        val owner: Long, val playlist: Long, val previous: QueueManager,
+        val source: Long, val position: Long, val playing: Boolean, val mode: PlayMode,
+        var lastTail: Long? = null,
+    )
+    private var heart: HeartSession? = null
+    private var refill: Job? = null
+    private var generation = 0L
 
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
@@ -85,6 +95,12 @@ class PlaybackController(
         mainScope.launch { connectController() }
         mainScope.launch { restoreFromStartupCache() }
         mainScope.launch { tickLoop() }
+        mainScope.launch {
+            authRepository.user.collect { user ->
+                val session = heart ?: return@collect
+                if (session.owner != user?.userId) leaveHeart(resume = false)
+            }
+        }
     }
 
     private suspend fun connectController() {
@@ -140,10 +156,78 @@ class PlaybackController(
         }
     }
 
+    suspend fun startHeart(seed: Long, playlist: Long): Boolean {
+        val user = authRepository.user.value?.userId ?: return false
+        if (heart != null) return true
+        val token = ++generation
+        val songs = try { catalog.heart(seed, playlist).take(300) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { return false }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if (songs.isEmpty() || token != generation || authRepository.user.value?.userId != user) return false
+        val before = state.value
+        heart = HeartSession(user,playlist,queueManager,currentSourceId,before.positionMs,
+            before.pendingPlay || before.isPlaying,before.playMode)
+        queueManager = QueueManager().apply { setQueue(songs,songs.first().id,PlayMode.SEQUENTIAL) }
+        playJob?.cancel()
+        playJob = mainScope.launch { startPlayback(songs.first(), playlist) }
+        return true
+    }
+
+    private fun detachHeart(): HeartSession? {
+        val session = heart ?: return null
+        heart = null
+        refill?.cancel()
+        queueManager = session.previous
+        currentSourceId = session.source
+        _state.update { it.copy(heartMode=false,playMode=session.mode) }
+        return session
+    }
+
+    fun leaveHeart(resume: Boolean = true) {
+        val session = detachHeart() ?: return
+        playJob?.cancel()
+        val previous = session.previous.currentTrack()
+        if (previous != null) {
+            playJob = mainScope.launch {
+                startPlayback(previous,session.source,session.position,resume && session.playing)
+            }
+        } else {
+            resolving = false
+            qualityRevision++
+            controller?.pause()
+            controller?.clearMediaItems()
+            _state.update { PlaybackState(playMode=session.mode,targetQuality=it.targetQuality,showTranslation=it.showTranslation) }
+        }
+    }
+
+    private fun refillHeart() {
+        val session = heart ?: return
+        val old = queueManager.queue()
+        if (old.size - queueManager.currentIndex() > 3 || refill?.isActive == true) return
+        val tail = old.lastOrNull()?.id ?: return
+        if (session.lastTail == tail) return
+        session.lastTail = tail
+        refill = mainScope.launch {
+            val next = try { catalog.heart(tail,session.playlist) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_:Exception) { emptyList() }
+            if (session !== heart || authRepository.user.value?.userId != session.owner) return@launch
+            val active = queueManager.currentTrack() ?: return@launch
+            val all = extendHeartQueue(old,queueManager.currentIndex(),next)
+            if (all === old) {
+                _state.update { it.copy(errorMessage="暂无新推荐，继续播放当前心动队列") }
+                return@launch
+            }
+            queueManager.setQueue(all,active.id,PlayMode.SEQUENTIAL)
+            _state.update { it.copy(queue=all,adjacentArtwork=queueManager.adjacentArtwork()) }
+        }
+    }
+
     // A row tap on the active song must not replace its queue or seek to zero.
     fun playFromRow(track: Track, tracks: List<Track>, sourceId: Long) {
         val current = _state.value
-        if (current.currentTrack?.id != track.id) {
+        if (heart != null || current.currentTrack?.id != track.id) {
             playTrack(track, tracks, sourceId)
         } else if (!current.isPlaying && !current.pendingPlay) {
             togglePlayPause()
@@ -151,6 +235,7 @@ class PlaybackController(
     }
 
     fun playTrack(track: Track, queue: List<Track> = emptyList(), sourceId: Long = 0L) {
+        detachHeart()
         playJob?.cancel()
         playJob = mainScope.launch {
             val mode = _state.value.playMode
@@ -190,7 +275,9 @@ class PlaybackController(
         }
     }
 
-    private suspend fun startPlayback(track: Track, sourceId: Long = currentSourceId) {
+    private suspend fun startPlayback(track: Track, sourceId: Long = currentSourceId,
+                                      startMs: Long = 0L, play: Boolean = true) {
+        generation++
         currentSourceId = sourceId
         resolving = true
         qualityRevision++
@@ -200,7 +287,9 @@ class PlaybackController(
 
         _state.update {
             it.copy(
-                pendingPlay = true,
+                pendingPlay = play,
+                heartMode = heart != null,
+                playMode = if (heart != null) PlayMode.SEQUENTIAL else it.playMode,
                 currentTrack = track,
                 queue = queueManager.queue(),
                 adjacentArtwork = queueManager.adjacentArtwork(),
@@ -247,10 +336,10 @@ class PlaybackController(
                 trialEndSec = resolved.trialEndSec?.takeIf { end -> end > 0 },
             )
         }
-        player.setMediaItem(buildMediaItem(track, resolved.url))
+        player.setMediaItem(buildMediaItem(track, resolved.url), startMs)
         player.prepare()
         if (_state.value.pendingPlay) player.play()
-        persistStartupCache()
+        if (heart == null) persistStartupCache() else refillHeart()
     }
 
     private fun buildMediaItem(track: Track, url: String): MediaItem {
@@ -307,6 +396,7 @@ class PlaybackController(
     }
 
     fun cyclePlayMode() {
+        if (heart != null) { leaveHeart(); return }
         setPlayMode(_state.value.playMode.next())
     }
 
@@ -406,6 +496,7 @@ class PlaybackController(
     }
 
     private fun persistStartupCache() {
+        if (heart != null) return
         mainScope.launch {
             val snapshot = _state.value
             val track = snapshot.currentTrack ?: return@launch
@@ -413,12 +504,13 @@ class PlaybackController(
             val index = queueManager.currentIndex().let {
                 if (it in queue.indices) it else 0
             }
+            val source = currentSourceId
             val existing = musicRepository.loadStartupCache()
             val updated = existing.copy(
                 lastPlayedTrack = track,
                 lastQueue = queue,
-                lastQueueSourceId = currentSourceId,
-                lastQueueSourceName = if (currentSourceId == existing.lastQueueSourceId) {
+                lastQueueSourceId = source,
+                lastQueueSourceName = if (source == existing.lastQueueSourceId) {
                     existing.lastQueueSourceName
                 } else {
                     ""

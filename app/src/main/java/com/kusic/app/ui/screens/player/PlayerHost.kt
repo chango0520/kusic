@@ -134,6 +134,7 @@ internal fun PlayerHost(expanded: Boolean, onArtist: (Long)->Unit, onAlbum: (Lon
     if (queue) {
         val items by remember(vm) { vm.state.map { it.playback.queue to it.playback.playMode }
             .distinctUntilChanged() }.collectAsStateWithLifecycle(vm.state.value.playback.let { it.queue to it.playMode })
-        QueueBottomSheet(items.first, track.id, items.second, vm::selectTrack, vm::cyclePlayMode, tone) { queue = false }
+        val heart by remember(vm) { vm.state.map { it.playback.heartMode }.distinctUntilChanged() }.collectAsStateWithLifecycle(vm.state.value.playback.heartMode)
+        QueueBottomSheet(items.first, track.id, items.second, vm::selectTrack, vm::cyclePlayMode, tone, heart) { queue = false }
     }
 }

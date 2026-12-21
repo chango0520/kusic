@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class PlaylistDetailUiState(
+    val favoriteList: Boolean = false,
+    val heartLoading: Boolean = false,
     val name: String = "",
     val coverUrl: String = "",
     val creatorName: String = "",
@@ -96,6 +98,7 @@ class PlaylistDetailViewModel(application: Application) : AndroidViewModel(appli
             val cachedTracks = visibleTracks()
             _state.update {
                 it.copy(
+                    favoriteList = favoriteList,
                     name = if (meta?.favorites == true) "我喜欢的音乐" else meta?.name?.takeIf { n -> n.isNotBlank() } ?: name,
                     coverUrl = meta?.coverUrl.orEmpty(),
                     creatorName = meta?.creatorName.orEmpty(),
@@ -149,6 +152,18 @@ class PlaylistDetailViewModel(application: Application) : AndroidViewModel(appli
     fun playTrack(track: Track) {
         val tracks = _state.value.tracks.ifEmpty { listOf(track) }
         playbackController.playFromRow(track, tracks, playlistId)
+    }
+
+    suspend fun startHeart(): Boolean {
+        val ui = _state.value
+        if (!favoriteList || ui.heartLoading || ui.tracks.isEmpty()) return false
+        val seed = ui.tracks.firstOrNull { it.id == ui.currentTrackId } ?: ui.tracks.first()
+        _state.update { it.copy(heartLoading=true,errorMessage=null) }
+        try {
+            val ok = playbackController.startHeart(seed.id,playlistId)
+            if (!ok) _state.update { it.copy(errorMessage="心动推荐暂不可用，原队列未变") }
+            return ok
+        } finally { _state.update { it.copy(heartLoading=false) } }
     }
 
     fun playAll() {

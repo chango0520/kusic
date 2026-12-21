@@ -38,6 +38,7 @@ class AppContainer(context: Context) {
         musicRepository = MusicRepository(apiClient, localStorage)
         favorites = com.kusic.app.data.Favorites(authRepository, musicRepository)
         playbackController = PlaybackController(
+            catalog = catalog,
             context = appContext,
             musicRepository = musicRepository,
             authRepository = authRepository,

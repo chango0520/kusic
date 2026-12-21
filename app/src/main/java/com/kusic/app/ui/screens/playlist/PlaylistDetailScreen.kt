@@ -15,6 +15,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.heightIn
@@ -107,6 +110,7 @@ fun PlaylistDetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(playlistId) { viewModel.load(playlistId, playlistName) }
 
+    val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val density = LocalDensity.current
@@ -188,6 +192,7 @@ fun PlaylistDetailScreen(
                     filtering = filtering,
                     onFilter = { filtering = true },
                     onBounds = { bounds = it },
+                    onHeart = { scope.launch { if (viewModel.startHeart()) onOpenPlayer() } },
                     onPlayAll = { viewModel.playAll(); onOpenPlayer() },
                     onQueryChange = viewModel::onQueryChange,
                     modifier = Modifier
@@ -348,6 +353,7 @@ private fun PlaylistActions(
     onFilter: () -> Unit,
     onBounds: (Rect) -> Unit,
     state: PlaylistDetailUiState,
+    onHeart: () -> Unit,
     onPlayAll: () -> Unit,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -356,17 +362,26 @@ private fun PlaylistActions(
     val requester = remember { FocusRequester() }
     BoxWithConstraints(modifier.height(48.dp), contentAlignment = Alignment.CenterEnd) {
         if (progress < .6f) {
+            Row(Modifier.align(Alignment.CenterStart).padding(end=54.dp),verticalAlignment=Alignment.CenterVertically) {
             Button(
                 onClick = onPlayAll, enabled = !filtering && state.tracks.isNotEmpty(),
                 shape = KusicShapes.extraLarge,
-                modifier = Modifier.align(Alignment.CenterStart).graphicsLayer {
+                modifier = Modifier.weight(1f, fill=false).graphicsLayer {
                     alpha = (1 - progress / .6f).coerceIn(0f,1f)
                     translationX = -12.dp.toPx() * progress
                 },
             ) {
                 Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (state.tracks.isEmpty()) "播放全部" else "播放全部 · ${state.tracks.size} 首", maxLines = 1)
+                Text(if (state.tracks.isEmpty() || state.favoriteList) "播放全部" else "播放全部 · ${state.tracks.size} 首", maxLines = 1)
+            }
+            if (state.favoriteList) TextButton(onClick=onHeart,
+                enabled=!filtering && !state.heartLoading && state.tracks.isNotEmpty(),
+                modifier=Modifier.graphicsLayer { alpha = (1f-progress/.6f).coerceIn(0f,1f) }) {
+                Icon(Icons.Rounded.Favorite, null,Modifier.size(18.dp),tint=Color(0xFFE05577))
+                Spacer(Modifier.width(5.dp))
+                Text(if(state.heartLoading) "加载中" else "心动",maxLines=1)
+            }
             }
         }
         Surface(

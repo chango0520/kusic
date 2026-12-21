@@ -46,6 +46,7 @@ fun QueueBottomSheet(
     onSelectTrack: (Track) -> Unit,
     onCyclePlayMode: () -> Unit,
     tone: Color,
+    heart: Boolean,
     onDismiss: () -> Unit,
 ) {
     val (sheetColor, accent) = albumSheetColors(tone)
@@ -87,12 +88,12 @@ fun QueueBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "播放队列 · ${queue.size} 首",
+                    text = if (heart) "心动 · ${queue.size} 首" else "播放队列 · ${queue.size} 首",
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onCyclePlayMode) {
-                    Text(playMode.label, color = accent)
+                TextButton(onClick = { if (heart) dismissAnimated(); onCyclePlayMode() }) {
+                    Text(if (heart) "退出心动" else playMode.label, color = accent)
                 }
             }
             LazyColumn(

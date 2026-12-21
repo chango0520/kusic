@@ -158,6 +158,7 @@ fun PlayerScreen(
     }
     val chrome by chromeFlow.collectAsStateWithLifecycle(initialValue = initialChrome)
     val track = chrome.track
+    val heart by remember(stateFlow) { stateFlow.map { it.playback.heartMode }.distinctUntilChanged() }.collectAsStateWithLifecycle(stateFlow.value.playback.heartMode)
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -215,7 +216,7 @@ fun PlayerScreen(
                 if (showLyrics) Column(Modifier.align(Alignment.CenterStart).padding(start=108.dp,end=82.dp)) {
                     Text(track?.name.orEmpty(),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold)
                     Text(track?.artists.orEmpty(),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp,color=Color.White.copy(alpha=.72f))
-                } else Text("正在播放",modifier=Modifier.align(Alignment.Center),fontSize=13.sp)
+                } else Text(if (heart) "心动模式" else "正在播放",modifier=Modifier.align(Alignment.Center),fontSize=13.sp)
                 val badge = (chrome.actualQuality ?: chrome.targetQuality).badgeText
                 Surface(
                     modifier = Modifier
@@ -329,7 +330,8 @@ fun PlayerScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = viewModel::cyclePlayMode) {
-                    AnimatedContent(
+                    if (heart) Icon(Icons.Rounded.Favorite,"退出心动模式",tint=Color(0xFFFFADB9))
+                    else AnimatedContent(
                         targetState = chrome.playMode,
                         transitionSpec = {
                             (
@@ -420,6 +422,7 @@ fun PlayerScreen(
             .collectAsStateWithLifecycle(stateFlow.value.playback.queue)
         QueueBottomSheet(
             queue = queue,
+            heart = heart,
             tone = glowColor,
             currentTrackId = track?.id,
             playMode = chrome.playMode,
