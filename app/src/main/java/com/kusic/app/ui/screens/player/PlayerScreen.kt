@@ -390,6 +390,7 @@ fun PlayerScreen(
 
     if (showQualitySheet) {
         QualityPickerSheet(
+            tone = glowColor,
             currentTarget = chrome.targetQuality,
             actualQuality = chrome.actualQuality,
             onSelect = { quality -> viewModel.switchQuality(quality) },

@@ -37,11 +37,13 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QualityPickerSheet(
+    tone: Color,
     currentTarget: AudioQuality,
     actualQuality: AudioQuality?,
     onSelect: (AudioQuality) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val (sheetColor, accent) = albumSheetColors(tone)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var dismissing by remember { mutableStateOf(false) }
@@ -58,7 +60,8 @@ fun QualityPickerSheet(
         onDismissRequest = { dismissAnimated() },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = sheetColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
             modifier = Modifier
@@ -87,7 +90,7 @@ fun QualityPickerSheet(
                         },
                     shape = RoundedCornerShape(14.dp),
                     color = if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                        accent.copy(alpha = .14f)
                     } else {
                         Color.Transparent
                     },
@@ -109,12 +112,12 @@ fun QualityPickerSheet(
                                     Spacer(Modifier.width(6.dp))
                                     Surface(
                                         shape = KusicShapes.extraSmall,
-                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        color = accent.copy(alpha = .14f),
                                     ) {
                                         Text(
                                             text = "VIP",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            color = accent,
                                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                         )
                                     }
@@ -124,11 +127,11 @@ fun QualityPickerSheet(
                                 Text(
                                     text = "当前生效",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.secondary,
+                                    color = accent,
                                 )
                             }
                         }
-                        if (selected) Icon(Icons.Rounded.Check, "目标音质", tint = MaterialTheme.colorScheme.primary)
+                        if (selected) Icon(Icons.Rounded.Check, "目标音质", tint = accent)
                     }
                 }
             }

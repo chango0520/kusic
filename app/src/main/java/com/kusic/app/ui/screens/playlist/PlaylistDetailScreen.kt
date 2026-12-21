@@ -1,8 +1,24 @@
 package com.kusic.app.ui.screens.playlist
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -105,7 +121,34 @@ fun PlaylistDetailScreen(
     } }
     val compactTitle by remember(edge, span) { derivedStateOf { fold >= .5f } }
     var filtering by rememberSaveable { mutableStateOf(false) }
-    val exitFilter = { filtering = false; viewModel.onQueryChange("") }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val exitFilter = {
+        focus.clearFocus()
+        keyboard?.hide()
+        filtering = false
+        viewModel.onQueryChange("")
+    }
+    val dismiss by rememberUpdatedState(exitFilter)
+    // Observe taps without consuming the event: track clicks, scrolling and likes keep working.
+    val outside = Modifier.onGloballyPositioned { origin = it.positionInRoot() }.pointerInput(filtering) {
+        if (!filtering) return@pointerInput
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (bounds.contains(down.position + origin)) return@awaitEachGesture
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (event.changes.size > 1 || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                if (!change.pressed) {
+                    if (change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) dismiss()
+                    break
+                }
+            } while (true)
+        }
+    }
     BackHandler(enabled = filtering) { exitFilter() }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -122,7 +165,7 @@ fun PlaylistDetailScreen(
         state.errorMessage?.let { message -> snackbarHostState.showSnackbar(message) }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).then(outside)) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -144,6 +187,7 @@ fun PlaylistDetailScreen(
                     state = state,
                     filtering = filtering,
                     onFilter = { filtering = true },
+                    onBounds = { bounds = it },
                     onPlayAll = { viewModel.playAll(); onOpenPlayer() },
                     onQueryChange = viewModel::onQueryChange,
                     modifier = Modifier
@@ -302,52 +346,43 @@ private fun PlaylistHeader(
 private fun PlaylistActions(
     filtering: Boolean,
     onFilter: () -> Unit,
+    onBounds: (Rect) -> Unit,
     state: PlaylistDetailUiState,
     onPlayAll: () -> Unit,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (!filtering) {
-        Button(
-            onClick = onPlayAll,
-            enabled = state.tracks.isNotEmpty(),
-            shape = KusicShapes.extraLarge,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            modifier = Modifier.height(46.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = if (state.tracks.isNotEmpty()) {
-                    "播放全部 · ${state.tracks.size} 首"
-                } else {
-                    "播放全部"
+    val progress by animateFloatAsState(if (filtering) 1f else 0f, tween(260), label = "filterWidth")
+    val requester = remember { FocusRequester() }
+    BoxWithConstraints(modifier.height(48.dp), contentAlignment = Alignment.CenterEnd) {
+        if (progress < .6f) {
+            Button(
+                onClick = onPlayAll, enabled = !filtering && state.tracks.isNotEmpty(),
+                shape = KusicShapes.extraLarge,
+                modifier = Modifier.align(Alignment.CenterStart).graphicsLayer {
+                    alpha = (1 - progress / .6f).coerceIn(0f,1f)
+                    translationX = -12.dp.toPx() * progress
                 },
-                maxLines = 1,
-            )
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (state.tracks.isEmpty()) "播放全部" else "播放全部 · ${state.tracks.size} 首", maxLines = 1)
+            }
         }
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = onFilter) { Icon(Icons.Rounded.Search, "在歌单中搜索") }
-        } else Surface(
-            modifier = Modifier
-                .weight(1f)
-                .height(46.dp),
-            shape = KusicShapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        Surface(
+            modifier = Modifier.width(48.dp + (maxWidth - 48.dp) * progress).height(48.dp)
+                .onGloballyPositioned { onBounds(it.boundsInRoot()) },
+            shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            PlaylistFilterField(
-                query = state.query,
-                onQueryChange = onQueryChange,
-            )
+            if (filtering && progress > .5f) {
+                LaunchedEffect(Unit) { requester.requestFocus() }
+                PlaylistFilterField(state.query, onQueryChange, requester)
+            } else {
+                Box(Modifier.fillMaxSize().clickable(enabled = !filtering, onClick = onFilter).padding(start=13.dp),
+                    contentAlignment = Alignment.CenterStart) {
+                    Icon(Icons.Rounded.Search, "在歌单中搜索", Modifier.size(22.dp))
+                }
+            }
         }
     }
 }
@@ -356,7 +391,9 @@ private fun PlaylistActions(
 private fun PlaylistFilterField(
     query: String,
     onQueryChange: (String) -> Unit,
+    requester: FocusRequester,
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -383,6 +420,8 @@ private fun PlaylistFilterField(
                 )
             }
             BasicTextField(
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
@@ -390,7 +429,7 @@ private fun PlaylistFilterField(
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(requester),
             )
         }
         if (query.isNotEmpty()) {

@@ -48,10 +48,7 @@ fun QueueBottomSheet(
     tone: Color,
     onDismiss: () -> Unit,
 ) {
-    val base = MaterialTheme.colorScheme.surface
-    val dark = base.luminance() < .35f
-    val sheetColor = androidx.compose.ui.graphics.lerp(base, tone, if (dark) .40f else .09f)
-    val accent = androidx.compose.ui.graphics.lerp(tone, if (dark) Color.White else Color.Black, if (dark) .68f else .23f)
+    val (sheetColor, accent) = albumSheetColors(tone)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var dismissing by remember { mutableStateOf(false) }
@@ -159,4 +156,13 @@ fun QueueBottomSheet(
             }
         }
     }
+}
+
+@Composable
+internal fun albumSheetColors(tone: Color): Pair<Color, Color> {
+    val base = MaterialTheme.colorScheme.surface
+    val dark = base.luminance() < .35f
+    val sheetColor = androidx.compose.ui.graphics.lerp(base, tone, if (dark) .40f else .09f)
+    val accent = androidx.compose.ui.graphics.lerp(tone, if (dark) Color.White else Color.Black, if (dark) .68f else .23f)
+    return sheetColor to accent
 }
