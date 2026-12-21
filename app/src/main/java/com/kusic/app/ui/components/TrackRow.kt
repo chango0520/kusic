@@ -125,7 +125,7 @@ fun TrackRow(
                         Spacer(Modifier.width(6.dp))
                         Surface(
                             shape = KusicShapes.extraSmall,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
                         ) {
                             Text(
                                 text = "VIP",
@@ -138,7 +138,7 @@ fun TrackRow(
                 }
                 Text(
                     text = track.artists,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

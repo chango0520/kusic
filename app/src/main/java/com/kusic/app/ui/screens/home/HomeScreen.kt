@@ -1,4 +1,7 @@
 package com.kusic.app.ui.screens.home
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.Color
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -114,13 +117,21 @@ fun HomeScreen(
                             .padding(horizontal = 16.dp),
                     )
                 }
-                item {
-                    MyPlaylistsSection(
-                        state = state,
-                        onOpenPlaylist = onOpenPlaylist,
-                        onOpenLogin = onOpenLogin,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
+                val favorite = state.myPlaylists.firstOrNull { it.favorites }
+                if (favorite != null) item {
+                    Box(Modifier.padding(horizontal = 18.dp).fillMaxWidth().height(164.dp)
+                        .clip(KusicShapes.large).background(Color(0xFF181D32)).clickable { onOpenPlaylist(favorite) }) {
+                        KusicImage(favorite.coverUrl, null, modifier = Modifier.align(Alignment.CenterEnd).fillMaxWidth(.65f).fillMaxHeight())
+                        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFF181D32), Color(0xEA181D32), Color.Transparent))))
+                        Column(Modifier.align(Alignment.CenterStart).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("我的音乐", color = Color(0xFFC6CBEA), style = MaterialTheme.typography.labelSmall)
+                            Text("我喜欢的音乐", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                            Text("${favorite.trackCount} 首歌曲  ›", color = Color.White)
+                        }
+                    }
+                }
+                if (state.myPlaylists.isEmpty()) item {
+                    MyPlaylistsSection(state, onOpenPlaylist, onOpenLogin, Modifier.padding(horizontal = 16.dp))
                 }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -162,6 +173,11 @@ fun HomeScreen(
                         }
                     }
                 }
+                val others = state.myPlaylists.filterNot { it.favorites }
+                if (others.isNotEmpty()) item { Text("我的歌单", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp)) }
+                items(others, key = { "mine${it.id}" }) { playlist ->
+                    Box(Modifier.padding(horizontal = 16.dp)) { PlaylistRowItem(playlist = playlist, onClick = { onOpenPlaylist(playlist) }) }
+                }
             }
         }
         SnackbarHost(
@@ -189,6 +205,10 @@ private fun HomeHeader(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(Modifier.size(34.dp).background(Brush.linearGradient(listOf(Color(0xFF879CFF),Color(0xFF4346B5))), KusicShapes.small), contentAlignment = Alignment.Center) {
+            Text("ıK", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.width(8.dp))
         Text(
             text = "Kusic",
             style = MaterialTheme.typography.headlineMedium,
@@ -210,7 +230,7 @@ private fun HomeHeader(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Row(
-                    modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -238,7 +258,7 @@ private fun HomeHeader(
                             )
                         }
                     }
-                    Text(
+                    if (!loggedIn) Text(
                         text = user?.nickname?.takeIf { it.isNotBlank() } ?: "登录",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -474,7 +494,7 @@ private fun PlaylistRowItem(
             )
             val meta = buildString {
                 append("${playlist.trackCount} 首")
-                if (playlist.playCount > 0) append(" · ${playlist.playCountText}")
+                if (playlist.playCount > 0) append(" · ${playlist.playCountText} 次播放")
             }
             Text(
                 text = meta,

@@ -171,6 +171,7 @@ class NeteaseApiClient(private val cookieJar: PersistentCookieJar) {
                 creatorName = creator?.str("nickname").orEmpty(),
                 description = obj.str("description"),
                 isMine = creator?.long("userId") == uid,
+                favorites = obj.int("specialType") == 5 && creator?.long("userId") == uid,
             )
         }
     }

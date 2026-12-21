@@ -14,6 +14,7 @@ data class Playlist(
     val creatorName: String = "",
     val description: String = "",
     val isMine: Boolean = false,
+    val favorites: Boolean = false,
 ) {
     val thumbCoverUrl: String get() = coverWithParam(coverUrl, 240)
 

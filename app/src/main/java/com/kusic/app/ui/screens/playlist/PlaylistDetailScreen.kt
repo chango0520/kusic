@@ -1,4 +1,14 @@
 package com.kusic.app.ui.screens.playlist
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.activity.compose.BackHandler
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -80,24 +90,21 @@ fun PlaylistDetailScreen(
     LaunchedEffect(playlistId) { viewModel.load(playlistId, playlistName) }
 
     val listState = rememberLazyListState()
-    val showBarTitle by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 }
-    }
-    val barColor by animateColorAsState(
-        targetValue = if (showBarTitle) {
-            MaterialTheme.colorScheme.surfaceContainer
-        } else {
-            Color.Transparent
-        },
-        animationSpec = KusicMotion.standardTween(),
-        label = "playlistBarColor",
-    )
-    val titleAlpha by animateFloatAsState(
-        targetValue = if (showBarTitle) 1f else 0f,
-        animationSpec = KusicMotion.standardTween(),
-        label = "playlistTitleAlpha",
-    )
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val density = LocalDensity.current
+    val band = statusTop + with(density) { maxOf(60.dp, 22.sp.toDp() + 30.dp) }
+    val edge = with(density) { band.toPx() }
+    val span = with(density) { 48.dp.toPx() }
+    var center by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    val fold by remember(edge, span) { derivedStateOf {
+        if (listState.firstVisibleItemIndex > 0) 1f else {
+            val u = ((edge + span - center) / span).coerceIn(0f, 1f)
+            u * u * (3 - 2 * u)
+        }
+    } }
+    var filtering by rememberSaveable { mutableStateOf(false) }
+    val exitFilter = { filtering = false; viewModel.onQueryChange("") }
+    BackHandler(enabled = filtering) { exitFilter() }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.errorMessage) {
@@ -109,12 +116,14 @@ fun PlaylistDetailScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                top = statusTop,
+                top = band + 8.dp,
                 bottom = navBottom + 96.dp,
             ),
         ) {
             item(key = "header") {
                 PlaylistHeader(
+                    titleModifier = Modifier.onGloballyPositioned { center = it.positionInRoot().y + it.size.height / 2f }
+                        .graphicsLayer { alpha = (1f - fold / .55f).coerceIn(0f,1f) },
                     state = state,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -122,6 +131,8 @@ fun PlaylistDetailScreen(
             item(key = "actions") {
                 PlaylistActions(
                     state = state,
+                    filtering = filtering,
+                    onFilter = { filtering = true },
                     onPlayAll = viewModel::playAll,
                     onQueryChange = viewModel::onQueryChange,
                     modifier = Modifier
@@ -179,30 +190,28 @@ fun PlaylistDetailScreen(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(barColor)
-                .statusBarsPadding()
-                .height(56.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowBack,
-                    contentDescription = "返回",
-                )
+        val bg = MaterialTheme.colorScheme.background
+        val face = MaterialTheme.colorScheme.surfaceContainerHigh
+        Box(Modifier.fillMaxWidth().height(band + 20.dp).background(Brush.verticalGradient(
+            0f to bg, (band.value / (band.value + 20)) to bg, 1f to bg.copy(alpha = 0f)
+        )))
+        Row(Modifier.fillMaxWidth().height(band).statusBarsPadding().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            IconButton(onClick = { if (filtering) exitFilter() else onBack() }) {
+                Box(Modifier.size(42.dp).background(face, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.ArrowBack, "返回", modifier = Modifier.size(22.dp))
+                }
             }
-            Text(
-                text = state.name.ifBlank { playlistName },
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .graphicsLayer { alpha = titleAlpha },
-            )
+            Surface(modifier = Modifier.graphicsLayer {
+                alpha = ((fold - .35f) / .65f).coerceIn(0f, 1f)
+                translationY = 6.dp.toPx() * (1 - fold)
+                scaleX = .96f + fold * .04f; scaleY = scaleX
+            }.then(if (fold < .5f) Modifier.clearAndSetSemantics {} else Modifier),
+                shape = RoundedCornerShape(50), color = face, shadowElevation = 2.dp) {
+                Text(state.name.ifBlank { playlistName }, fontSize = 15.sp,
+                    style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+            }
         }
 
         SnackbarHost(
@@ -217,6 +226,7 @@ fun PlaylistDetailScreen(
 
 @Composable
 private fun PlaylistHeader(
+    titleModifier: Modifier,
     state: PlaylistDetailUiState,
     modifier: Modifier = Modifier,
 ) {
@@ -251,6 +261,7 @@ private fun PlaylistHeader(
             ) {
                 Text(
                     text = state.name,
+                    modifier = titleModifier,
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -278,6 +289,8 @@ private fun PlaylistHeader(
 
 @Composable
 private fun PlaylistActions(
+    filtering: Boolean,
+    onFilter: () -> Unit,
     state: PlaylistDetailUiState,
     onPlayAll: () -> Unit,
     onQueryChange: (String) -> Unit,
@@ -288,6 +301,7 @@ private fun PlaylistActions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (!filtering) {
         Button(
             onClick = onPlayAll,
             enabled = state.tracks.isNotEmpty(),
@@ -310,7 +324,9 @@ private fun PlaylistActions(
                 maxLines = 1,
             )
         }
-        Surface(
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = onFilter) { Icon(Icons.Rounded.Search, "在歌单中搜索") }
+        } else Surface(
             modifier = Modifier
                 .weight(1f)
                 .height(46.dp),

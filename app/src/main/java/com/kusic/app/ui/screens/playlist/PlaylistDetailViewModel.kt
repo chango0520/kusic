@@ -76,7 +76,7 @@ class PlaylistDetailViewModel(application: Application) : AndroidViewModel(appli
             val cachedTracks = musicRepository.loadCachedPlaylistTracks(id)
             _state.update {
                 it.copy(
-                    name = meta?.name?.takeIf { n -> n.isNotBlank() } ?: name,
+                    name = if (meta?.favorites == true) "我喜欢的音乐" else meta?.name?.takeIf { n -> n.isNotBlank() } ?: name,
                     coverUrl = meta?.coverUrl.orEmpty(),
                     creatorName = meta?.creatorName.orEmpty(),
                     description = meta?.description.orEmpty(),
