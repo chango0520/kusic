@@ -34,6 +34,14 @@ class LocalStorage(context: Context) {
         Unit
     }
 
+    suspend fun loadRecent(uid: Long): List<Track> = withContext(Dispatchers.IO) {
+        readJson(File(rootDir, "recent_$uid.json"), emptyList<Track>()).take(30)
+    }
+
+    suspend fun saveRecent(uid: Long, tracks: List<Track>) = withContext(Dispatchers.IO) {
+        writeJson(File(rootDir, "recent_$uid.json"), tracks)
+    }
+
     suspend fun loadHistory(): List<String> = withContext(Dispatchers.IO) {
         readJson(File(rootDir, "search_history.json"), emptyList<String>())
     }

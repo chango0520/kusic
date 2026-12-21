@@ -17,3 +17,6 @@
 *.pfx
 *.jks.b64
 keystore.properties
+
+# Local design notes stay outside the source repository.
+/docs/

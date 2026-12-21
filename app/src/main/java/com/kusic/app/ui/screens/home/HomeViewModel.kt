@@ -33,6 +33,11 @@ data class HomeUiState(
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val container = (application as KusicApp).container
+    val recent = container.recent.songs
+    fun clearRecent() = container.recent.clear()
+    fun playRecent(track: com.kusic.app.model.Track) {
+        container.playbackController.playFromRow(track, recent.value, 0L)
+    }
     val favoriteCount = container.favorites.total
     private val authRepository = container.authRepository
     private val musicRepository = container.musicRepository
@@ -129,7 +134,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         if (user != null) {
             val stored = musicRepository.loadStartupCache()
             container.favorites.bind(user.userId, if (stored.user?.userId == user.userId) stored.likedSongIds else emptySet())
-            loadAlbums(reset = true)
         } else container.favorites.bind(null, emptySet())
         val discoverDeferred = async { musicRepository.getPersonalizedPlaylists(12) }
         val likedDeferred = if (user != null) {
@@ -159,6 +163,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 },
             )
         }
+        // Publish the liked-playlist anchor before albums, never insert it ahead of a visible album.
+        if (user != null && authRepository.user.value?.userId == user.userId) loadAlbums(reset = true)
         musicRepository.saveStartupCache(
             latest.copy(
                 user = user,

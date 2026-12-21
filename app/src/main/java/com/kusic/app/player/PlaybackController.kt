@@ -35,6 +35,7 @@ import kotlin.math.abs
 @UnstableApi
 class PlaybackController(
     context: Context,
+    private val recent: com.kusic.app.data.RecentPlays,
     private val catalog: com.kusic.app.core.network.Catalog,
     private val musicRepository: MusicRepository,
     private val authRepository: AuthRepository,
@@ -64,6 +65,7 @@ class PlaybackController(
     private var pendingSeekTargetMs: Long? = null
     private var seekHoldUntil: Long = 0L
 
+    private var recorded = false
     private var resolving = false
     private var qualityRevision = 0L
     private val playerListener = object : Player.Listener {
@@ -73,6 +75,12 @@ class PlaybackController(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update { it.copy(isPlaying = isPlaying) }
+            val track = state.value.currentTrack
+            if (isPlaying && !recorded && !resolving && track != null &&
+                controller?.currentMediaItem?.mediaId == track.id.toString()) {
+                recorded = true
+                recent.record(track)
+            }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -279,6 +287,7 @@ class PlaybackController(
                                       startMs: Long = 0L, play: Boolean = true) {
         generation++
         currentSourceId = sourceId
+        recorded = false
         resolving = true
         qualityRevision++
         controller?.pause()

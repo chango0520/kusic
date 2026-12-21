@@ -76,6 +76,7 @@ import com.kusic.app.ui.theme.KusicShapes
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
+    onOpenPlayer: () -> Unit,
     onOpenAlbum: (Long) -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
@@ -83,6 +84,12 @@ fun HomeScreen(
     onOpenLogin: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val recent by viewModel.recent.collectAsStateWithLifecycle()
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) AlertDialog(onDismissRequest={confirmClear=false},title={Text("清空最近播放？")},
+        text={Text("只清空本机当前账号的记录，不影响收藏和播放队列。")},
+        confirmButton={ TextButton(onClick={viewModel.clearRecent();confirmClear=false}) { Text("清空") } },
+        dismissButton={ TextButton(onClick={confirmClear=false}) { Text("取消") } })
     LaunchedEffect(Unit) { viewModel.onVisible() }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -122,7 +129,7 @@ fun HomeScreen(
                 }
                 val favorite = state.myPlaylists.firstOrNull { it.favorites }
                 if (favorite != null || state.albums.isNotEmpty() || state.albumsFailed) {
-                    item(key = "library:${state.user?.userId}") {
+                    item(key = "library:${state.user?.userId}:${favorite?.id}") {
                         Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
                             Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.SpaceBetween,
                                 verticalAlignment=Alignment.CenterVertically) {
@@ -133,9 +140,12 @@ fun HomeScreen(
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
                                 val teaser = state.albums.isNotEmpty() || state.albumsFailed
                                 val heroWidth = if(teaser) (maxWidth * .72f).coerceAtMost(340.dp) else maxWidth-36.dp
-                                LazyRow(horizontalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(horizontal=18.dp)) {
+                                val shelfHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+                                    maxOf(174.dp, 134.dp + 40.sp.toDp())
+                                }
+                                LazyRow(modifier=Modifier.height(shelfHeight), horizontalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(horizontal=18.dp)) {
                                     if (favorite!=null) item(key="likes") {
-                                        Box(Modifier.width(heroWidth).height(174.dp).clip(KusicShapes.large)
+                                        Box(Modifier.width(heroWidth).height(shelfHeight).clip(KusicShapes.large)
                                             .background(Color(0xFF181D32)).clickable { onOpenPlaylist(favorite) }) {
                                             KusicImage(favorite.thumbCoverUrl, null, modifier=Modifier.align(Alignment.CenterEnd).fillMaxWidth(.7f).fillMaxHeight())
                                             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFF181D32),Color(0xDD181D32),Color.Transparent))))
@@ -204,6 +214,20 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+                item(key="recent") {
+                    Column {
+                        Row(Modifier.fillMaxWidth().padding(horizontal=16.dp).height(44.dp),
+                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+                            Text("最近播放", style=MaterialTheme.typography.titleMedium)
+                            if (recent.isNotEmpty()) TextButton(onClick={confirmClear=true}) { Text("清空") }
+                        }
+                        if (recent.isEmpty()) Text("播放过的歌曲会显示在这里，仅保存在本机。",
+                            Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                items(recent,key={ "recent:${it.id}" }) { song ->
+                    com.kusic.app.ui.components.TrackRow(track=song,onClick={viewModel.playRecent(song);onOpenPlayer()})
                 }
                 val others = state.myPlaylists.filterNot { it.favorites }
                 if (others.isNotEmpty()) item { Text("我的歌单", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp)) }
