@@ -43,31 +43,46 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: intermediate-unsigned
-      - name: Sign and verify pinned certificate
-        shell: bash
+      - name: Locate Android build tools
+        run: |
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          test -x "$tools/apksigner"
+          echo "$tools" >> "$GITHUB_PATH"
+      - name: Align release APK
+        run: |
+          zipalign -f -P 16 4 app-release-unsigned.apk aligned.apk
+          zipalign -c -P 16 4 aligned.apk
+      - name: Check package and version
+        run: |
+          set -euo pipefail
+          aapt2 dump badging aligned.apk > "$RUNNER_TEMP/badging"
+          grep -q "^package: name='com.kusic.app'" "$RUNNER_TEMP/badging"
+          version=$(awk -F"'" '/^package: / {print $6;exit}' "$RUNNER_TEMP/badging")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "OUT=Kusic-v${version}-release.apk" >> "$GITHUB_ENV"
+      - name: Sign with release key
         env:
           STORE: ${{ secrets.KUSIC_KEYSTORE_BASE64 }}
           PASS: ${{ secrets.KUSIC_STORE_PASSWORD }}
-          PIN: ${{ vars.KUSIC_CERT_SHA256 }}
         run: |
           set -euo pipefail
           umask 077
-          [[ "$PIN" =~ ^[a-fA-F0-9]{64}$ && -n "$STORE" && -n "$PASS" ]] || { echo 'Configure Kusic signing first'; exit 1; }
+          [[ -n "$STORE" && -n "$PASS" ]] || { echo '::error::Missing signing credentials'; exit 1; }
           key=$(mktemp "$RUNNER_TEMP/kusic.XXXXXX")
           trap 'rm -f "$key"' EXIT
           printf '%s' "$STORE" | base64 --decode > "$key"
           unset STORE
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          apk=app-release-unsigned.apk
-          "$tools/zipalign" -c 4 "$apk"
-          version=$("$tools/aapt" dump badging "$apk" | sed -n "s/^package: name='com.kusic.app' .*versionName='\([^']*\)'.*/\1/p")
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          out="Kusic-v${version}-release.apk"
-          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias kusic --ks-pass env:PASS --key-pass env:PASS --out "$out" "$apk"
-          unset PASS
-          actual=$("$tools/apksigner" verify --print-certs "$out" | awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}')
-          [[ "${actual,,}" == "${PIN,,}" ]] || { echo 'Certificate mismatch'; exit 1; }
-          sha256sum "$out" > "$out.sha256"
+          apksigner sign --ks "$key" --ks-type PKCS12 --ks-key-alias kusic --ks-pass env:PASS --key-pass env:PASS --out "$OUT" aligned.apk
+      - name: Verify signature and pinned certificate
+        env:
+          PIN: ${{ vars.KUSIC_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          [[ "$PIN" =~ ^[a-fA-F0-9]{64}$ ]]
+          apksigner verify --print-certs "$OUT" > "$RUNNER_TEMP/cert-info"
+          actual=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/cert-info")
+          [[ "${actual,,}" == "${PIN,,}" ]] || { echo '::error::Certificate mismatch'; exit 1; }
+          sha256sum "$OUT" > "$OUT.sha256"
           echo "Verified signing certificate: $actual" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verified release
         uses: actions/upload-artifact@v4
