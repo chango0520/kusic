@@ -8,6 +8,9 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
+import com.kusic.app.core.network.ResolvedSongUrl
+import kotlinx.coroutines.yield
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -61,7 +64,13 @@ class PlaybackController(
 
     private var playJob: Job? = null
     private var currentSourceId: Long = 0L
-    private var prefetchTriggeredForTrack: Boolean = false
+    private var continuity = Continuity()
+    private var prepareNextJob: Job? = null
+    private var staged: Pair<Long, ResolvedSongUrl>? = null
+    private var recoveryJob: Job? = null
+    private var bufferingSince: Long? = null
+    private var lastProgressAt = 0L
+    private var lastPosition = -1L
     private var pendingSeekTargetMs: Long? = null
     private var seekHoldUntil: Long = 0L
 
@@ -70,10 +79,17 @@ class PlaybackController(
     private var qualityRevision = 0L
     private val playerListener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (!resolving) _state.update { it.copy(pendingPlay = playWhenReady) }
+            if (!resolving) {
+                if (!playWhenReady) {
+                    recoveryJob?.cancel()
+                    bufferingSince = null
+                }
+                _state.update { it.copy(pendingPlay = playWhenReady) }
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            lastProgressAt = SystemClock.elapsedRealtime()
             _state.update { it.copy(isPlaying = isPlaying) }
             val track = state.value.currentTrack
             if (isPlaying && !recorded && !resolving && track != null &&
@@ -83,7 +99,52 @@ class PlaybackController(
             }
         }
 
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (resolving || reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) return
+            val player = controller ?: return
+            val (id, source) = staged ?: return
+            if (mediaItem?.mediaId != id.toString() || queueManager.peekNextTrack(false)?.id != id) return
+            val next = queueManager.moveToNext(false) ?: return
+            staged = null
+            generation++
+            qualityRevision++
+            recoveryJob?.cancel()
+            continuity = Continuity()
+            pendingSeekTargetMs = null
+            recorded = player.isPlaying
+            if (recorded) recent.record(next)
+            lastProgressAt = SystemClock.elapsedRealtime()
+            lastPosition = -1L
+            _state.update { it.copy(currentTrack=next, adjacentArtwork=queueManager.adjacentArtwork(),
+                actualQuality=source.actualQuality,trialEndSec=source.trialEndSec?.takeIf { end -> end > 0 },
+                durationMs=player.duration.takeIf { n -> n > 0 } ?: next.durationMs,
+                positionMs=player.currentPosition.coerceAtLeast(0), lyrics=emptyList(),
+                isPlaying=player.isPlaying, pendingPlay=player.playWhenReady,
+                isBuffering=player.playbackState==Player.STATE_BUFFERING,errorMessage=null) }
+            loadLyrics(next)
+            if (heart == null) persistStartupCache() else refillHeart()
+            // Remove the consumed prefix after Media3 finishes dispatching the transition.
+            val epoch = qualityRevision
+            mainScope.launch {
+                yield()
+                if (epoch == qualityRevision && player.currentMediaItemIndex > 0) {
+                    player.removeMediaItems(0,player.currentMediaItemIndex)
+                }
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (resolving) return
+            val player = controller ?: return
+            if (error.errorCode in 2000..2999 || error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT) {
+                recover(player)
+            } else {
+                stopAfterError(player,"播放失败（${error.errorCode}），请重试")
+            }
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
+            bufferingSince = if (playbackState == Player.STATE_BUFFERING) SystemClock.elapsedRealtime() else null
             when (playbackState) {
                 Player.STATE_BUFFERING -> _state.update { it.copy(isBuffering = true) }
                 Player.STATE_READY -> {
@@ -92,6 +153,7 @@ class PlaybackController(
                     _state.update { it.copy(isBuffering = false, durationMs = duration) }
                 }
                 Player.STATE_ENDED -> {
+                    if (resolving || controller?.currentMediaItem?.mediaId != state.value.currentTrack?.id?.toString()) return
                     _state.update { it.copy(isPlaying = false) }
                     onTrackEnded()
                 }
@@ -201,6 +263,7 @@ class PlaybackController(
                 startPlayback(previous,session.source,session.position,resume && session.playing)
             }
         } else {
+            resetContinuity()
             resolving = false
             qualityRevision++
             controller?.pause()
@@ -227,6 +290,7 @@ class PlaybackController(
                 _state.update { it.copy(errorMessage="暂无新推荐，继续播放当前心动队列") }
                 return@launch
             }
+            invalidateNext()
             queueManager.setQueue(all,active.id,PlayMode.SEQUENTIAL)
             _state.update { it.copy(queue=all,adjacentArtwork=queueManager.adjacentArtwork()) }
         }
@@ -291,7 +355,7 @@ class PlaybackController(
         resolving = true
         qualityRevision++
         controller?.pause()
-        prefetchTriggeredForTrack = false
+        resetContinuity()
         pendingSeekTargetMs = null
 
         _state.update {
@@ -304,7 +368,7 @@ class PlaybackController(
                 adjacentArtwork = queueManager.adjacentArtwork(),
                 isBuffering = true,
                 isPlaying = false,
-                positionMs = 0L,
+                positionMs = startMs,
                 durationMs = track.durationMs,
                 actualQuality = null,
                 trialEndSec = null,
@@ -315,7 +379,10 @@ class PlaybackController(
         loadLyrics(track)
 
         val quality = _state.value.targetQuality
-        val resolved = musicRepository.resolveSongUrl(track.id, quality)
+        val resolved = musicRepository.resolveSongUrl(track.id, quality) ?: if (state.value.pendingPlay) {
+            delay(1200)
+            if (state.value.pendingPlay) musicRepository.resolveSongUrl(track.id, quality) else null
+        } else null
 
         val player = controllerDeferred.await()
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
@@ -374,6 +441,12 @@ class PlaybackController(
                 _state.update { it.copy(pendingPlay = !it.pendingPlay) }
                 return@launch
             }
+            if (player.playbackState == Player.STATE_IDLE && !state.value.pendingPlay) {
+                val track = state.value.currentTrack ?: return@launch
+                playJob?.cancel()
+                playJob = mainScope.launch { startPlayback(track,startMs=state.value.positionMs) }
+                return@launch
+            }
             if (player.mediaItemCount == 0 || player.currentMediaItem?.mediaId != _state.value.currentTrack?.id.toString()) {
                 val track = _state.value.currentTrack ?: return@launch
                 playJob?.cancel()
@@ -412,6 +485,7 @@ class PlaybackController(
     }
 
     fun setPlayMode(mode: PlayMode) {
+        invalidateNext()
         queueManager.setPlayMode(mode)
         _state.update { it.copy(playMode = mode, adjacentArtwork = queueManager.adjacentArtwork()) }
         mainScope.launch {
@@ -467,6 +541,7 @@ class PlaybackController(
                 )
             }
             if (player != null) {
+                resetContinuity()
                 player.setMediaItem(buildMediaItem(track, resolved.url))
                 player.prepare()
                 player.seekTo(position)
@@ -538,10 +613,93 @@ class PlaybackController(
         }
     }
 
+    private fun invalidateNext() {
+        prepareNextJob?.cancel()
+        staged = null
+        val player = controller ?: return
+        val first = player.currentMediaItemIndex + 1
+        if (first in 1 until player.mediaItemCount) player.removeMediaItems(first,player.mediaItemCount)
+    }
+
+    private fun resetContinuity() {
+        recoveryJob?.cancel()
+        invalidateNext()
+        continuity = Continuity()
+        lastPosition = -1L
+        lastProgressAt = SystemClock.elapsedRealtime()
+        bufferingSince = null
+    }
+
+    private fun stageNext(player: MediaController, remaining: Long, now: Long) {
+        if (staged != null || prepareNextJob?.isActive == true || resolving) return
+        val current = state.value.currentTrack ?: return
+        val next = queueManager.peekNextTrack(false) ?: return
+        if (next.id == current.id || !continuity.reserve(now,remaining)) return
+        val epoch = qualityRevision
+        val quality = state.value.targetQuality
+        prepareNextJob = mainScope.launch {
+            val source = musicRepository.resolveSongUrl(next.id,quality) ?: return@launch
+            ensureActive()
+            if (epoch != qualityRevision || player.playbackState == Player.STATE_ENDED ||
+                player.currentMediaItem?.mediaId != current.id.toString() ||
+                queueManager.peekNextTrack(false)?.id != next.id || player.mediaItemCount != 1) return@launch
+            staged = next.id to source
+            player.addMediaItem(buildMediaItem(next,source.url))
+        }
+    }
+
+    private fun stopAfterError(player: MediaController, message: String) {
+        player.pause()
+        _state.update { it.copy(isPlaying=false, pendingPlay=false, isBuffering=false,errorMessage=message) }
+    }
+
+    private fun recover(player: MediaController) {
+        val snapshot = state.value
+        val track = snapshot.currentTrack ?: return
+        if (resolving || recoveryJob?.isActive == true) return
+        if (!player.playWhenReady || !continuity.canRecover()) {
+            stopAfterError(player,"播放中断，请检查网络后重试")
+            return
+        }
+        val epoch = ++qualityRevision
+        val quality = snapshot.targetQuality
+        val position = snapshot.positionMs
+        invalidateNext()
+        _state.update { it.copy(isBuffering=true) }
+        recoveryJob = mainScope.launch {
+            delay(1200)
+            if (epoch != qualityRevision || !player.playWhenReady) return@launch
+            musicRepository.expireUrl(track.id,quality)
+            val fresh = musicRepository.resolveSongUrl(track.id,quality)
+            ensureActive()
+            if (epoch != qualityRevision || !player.playWhenReady || state.value.currentTrack?.id != track.id) return@launch
+            if (player.isPlaying && player.currentPosition > position + 500L) {
+                _state.update { it.copy(isBuffering=false) }
+                return@launch
+            }
+            if (fresh == null) {
+                stopAfterError(player,"音源刷新失败，请检查网络后重试")
+                return@launch
+            }
+            bufferingSince = SystemClock.elapsedRealtime()
+            lastProgressAt = SystemClock.elapsedRealtime()
+            _state.update { it.copy(actualQuality=fresh.actualQuality,trialEndSec=fresh.trialEndSec?.takeIf { end -> end > 0 }) }
+            player.setMediaItem(buildMediaItem(track,fresh.url),state.value.positionMs)
+            player.prepare()
+        }
+    }
+
     private fun tick() {
         val player = controller ?: return
         val snapshot = _state.value
-        if (!snapshot.isPlaying || snapshot.currentTrack == null) return
+        if (resolving || snapshot.currentTrack == null || !player.playWhenReady) return
+        val elapsed = SystemClock.elapsedRealtime()
+        if (player.playbackState == Player.STATE_BUFFERING) {
+            val since = bufferingSince ?: elapsed.also { bufferingSince = it }
+            if (elapsed - since > 25000L) recover(player)
+            return
+        }
+        if (!player.isPlaying) return
         val rawPosition = player.currentPosition.coerceAtLeast(0L)
         val duration = player.duration.takeIf { it > 0L } ?: snapshot.durationMs
         val now = SystemClock.elapsedRealtime()
@@ -558,25 +716,19 @@ class PlaybackController(
         }
         _state.update { it.copy(positionMs = shownPosition, durationMs = duration) }
 
-        val remaining = duration - rawPosition
-        if (duration > PREFETCH_MIN_DURATION_MS &&
-            !prefetchTriggeredForTrack &&
-            remaining in PREFETCH_REMAINING_RANGE
-        ) {
-            val next = queueManager.peekNextTrack(manual = false)
-            if (next != null) {
-                prefetchTriggeredForTrack = true
-                val quality = _state.value.targetQuality
-                mainScope.launch { musicRepository.resolveSongUrl(next.id, quality) }
-            }
+        if (rawPosition != lastPosition) {
+            lastPosition = rawPosition
+            lastProgressAt = now
+        } else if (now - lastProgressAt > 20000L) {
+            recover(player)
+            return
         }
+        stageNext(player,duration - rawPosition,now)
     }
 
     companion object {
         private const val TICK_INTERVAL_MS = 200L
         private const val SEEK_HOLD_MS = 900L
         private const val SEEK_REBOUND_TOLERANCE_MS = 1200L
-        private const val PREFETCH_MIN_DURATION_MS = 18_000L
-        private val PREFETCH_REMAINING_RANGE = 1_000L..15_000L
     }
 }

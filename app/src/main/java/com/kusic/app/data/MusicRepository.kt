@@ -45,6 +45,8 @@ class MusicRepository(
 
     suspend fun getLyrics(songId: Long): List<LyricLine> = api.getLyrics(songId)
 
+    fun expireUrl(id: Long, quality: AudioQuality) = api.invalidateSongUrl(id, quality)
+
     suspend fun resolveSongUrl(songId: Long, quality: AudioQuality): ResolvedSongUrl? =
         api.getSongUrl(songId, quality)
 }

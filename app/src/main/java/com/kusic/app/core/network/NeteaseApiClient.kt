@@ -311,6 +311,10 @@ class NeteaseApiClient(private val cookieJar: PersistentCookieJar) {
         return LrcParser.parse(lrc, tlyric)
     }
 
+    fun invalidateSongUrl(id: Long, quality: AudioQuality) {
+        urlCache.remove("${id}_${quality.name}")
+    }
+
     suspend fun getSongUrl(songId: Long, quality: AudioQuality): ResolvedSongUrl? =
         withContext(Dispatchers.IO) {
             val key = "${songId}_${quality.name}"
