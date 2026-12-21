@@ -105,6 +105,11 @@ private data class PlayerChromeState(
 
 @Composable
 fun PlayerScreen(
+    showLyrics: Boolean,
+    setLyrics: (Boolean) -> Unit,
+    miniQueue: Boolean,
+    closeQueue: () -> Unit,
+    anchor: Modifier,
     viewModel: PlayerViewModel = viewModel(),
     onBack: () -> Unit = {},
 ) {
@@ -148,7 +153,7 @@ fun PlayerScreen(
     val track = chrome.track
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    var showLyrics by rememberSaveable { mutableStateOf(false) }
+
     var showQualitySheet by rememberSaveable { mutableStateOf(false) }
     var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -259,16 +264,12 @@ fun PlayerScreen(
                             stateFlow = stateFlow,
                             onSeekTo = viewModel::seekTo,
                             onToggleTranslation = viewModel::toggleTranslation,
-                            onShowCover = { showLyrics = false },
+                            onShowCover = { setLyrics(false) },
                         )
                     } else {
-                        CoverContent(
-                            track = track,
-                            isPlaying = chrome.isPlaying,
-                            isBuffering = chrome.isBuffering,
-                            trialEndSec = chrome.trialEndSec,
-                            onClick = { showLyrics = true },
-                        )
+                        Box(anchor.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                            chrome.trialEndSec?.let { Text("VIP 试听 $it 秒", fontSize = androidx.compose.ui.unit.TextUnit.Unspecified) }
+                        }
                     }
                 }
             }
@@ -424,109 +425,17 @@ fun PlayerScreen(
         )
     }
 
-    if (showQueueSheet) {
+    if (showQueueSheet || miniQueue) {
+        val queue by remember(stateFlow) { stateFlow.map { it.playback.queue }.distinctUntilChanged() }
+            .collectAsStateWithLifecycle(stateFlow.value.playback.queue)
         QueueBottomSheet(
-            queue = stateFlow.value.playback.queue,
+            queue = queue,
             currentTrackId = track?.id,
             playMode = chrome.playMode,
             onSelectTrack = { selected -> viewModel.selectTrack(selected) },
             onCyclePlayMode = viewModel::cyclePlayMode,
-            onDismiss = { showQueueSheet = false },
+            onDismiss = { showQueueSheet = false; closeQueue() },
         )
-    }
-}
-
-@Composable
-private fun CoverContent(
-    track: Track?,
-    isPlaying: Boolean,
-    isBuffering: Boolean,
-    trialEndSec: Int?,
-    onClick: () -> Unit,
-) {
-    if (track == null) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "暂无播放",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        return
-    }
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val coverSize = minOf(
-            maxWidth * 0.80f,
-            320.dp,
-            (maxHeight - 72.dp).coerceAtLeast(140.dp),
-        )
-        val coverScale by animateFloatAsState(
-            targetValue = if (isPlaying) 1.0f else 0.90f,
-            animationSpec = KusicMotion.crispSpring(),
-            label = "coverScale",
-        )
-        val coverShadow by animateDpAsState(
-            targetValue = if (isPlaying) 16.dp else 4.dp,
-            animationSpec = KusicMotion.crispSpring(),
-            label = "coverShadow",
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(onClick = onClick),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(coverSize)
-                    .graphicsLayer {
-                        scaleX = coverScale
-                        scaleY = coverScale
-                    },
-            ) {
-                KusicImage(
-                    model = track.largeCoverUrl,
-                    contentDescription = track.name,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .shadow(coverShadow, KusicShapes.large),
-                    shape = KusicShapes.large,
-                )
-                if (isBuffering) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.35f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(32.dp),
-                            color = Color.White,
-                            strokeWidth = 3.dp,
-                        )
-                    }
-                }
-            }
-            if (trialEndSec != null && trialEndSec > 0) {
-                Spacer(Modifier.height(12.dp))
-                Surface(
-                    shape = KusicShapes.extraLarge,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Text(
-                        text = "VIP 试听 ${trialEndSec} 秒",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-            }
-        }
     }
 }
 

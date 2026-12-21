@@ -37,7 +37,7 @@ import com.kusic.app.ui.components.MiniPlayerBar
 import com.kusic.app.ui.components.QueueBottomSheet
 import com.kusic.app.ui.screens.home.HomeScreen
 import com.kusic.app.ui.screens.login.LoginScreen
-import com.kusic.app.ui.screens.player.PlayerScreen
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.kusic.app.ui.screens.playlist.PlaylistDetailScreen
 import com.kusic.app.ui.screens.search.SearchScreen
 import com.kusic.app.ui.theme.KusicMotion
@@ -54,18 +54,7 @@ fun KusicNavHost(container: AppContainer) {
     val currentTrack by remember {
         playbackStateFlow.map { it.currentTrack }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = playbackStateFlow.value.currentTrack)
-    val isPlaying by remember {
-        playbackStateFlow.map { it.isPlaying }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = playbackStateFlow.value.isPlaying)
-    val queue by remember {
-        playbackStateFlow.map { it.queue }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = playbackStateFlow.value.queue)
-    val playMode by remember {
-        playbackStateFlow.map { it.playMode }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = playbackStateFlow.value.playMode)
-
-    val snackbarHostState = remember { SnackbarHostState() }
-    var showGlobalQueueSheet by remember { mutableStateOf(false) }
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val showMiniPlayer = currentTrack != null &&
         currentRoute != "player" &&
         currentRoute != "login"
@@ -78,7 +67,7 @@ fun KusicNavHost(container: AppContainer) {
         NavHost(
             navController = navController,
             startDestination = "home",
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(if(expanded) Modifier.clearAndSetSemantics {} else Modifier),
             enterTransition = {
                 slideInHorizontally(
                     animationSpec = tween(KusicMotion.MEDIUM_MS),
@@ -132,27 +121,6 @@ fun KusicNavHost(container: AppContainer) {
             composable("search") {
                 SearchScreen(onBack = { navController.popBackStack() })
             }
-            composable(
-                route = "player",
-                enterTransition = {
-                    slideInVertically(animationSpec = tween(320)) { fullHeight -> fullHeight } +
-                        fadeIn(animationSpec = tween(220))
-                },
-                exitTransition = {
-                    slideOutVertically(animationSpec = tween(260)) { fullHeight -> fullHeight } +
-                        fadeOut(animationSpec = tween(180))
-                },
-                popEnterTransition = {
-                    slideInVertically(animationSpec = tween(320)) { fullHeight -> fullHeight } +
-                        fadeIn(animationSpec = tween(220))
-                },
-                popExitTransition = {
-                    slideOutVertically(animationSpec = tween(260)) { fullHeight -> fullHeight } +
-                        fadeOut(animationSpec = tween(180))
-                },
-            ) {
-                PlayerScreen(onBack = { navController.popBackStack() })
-            }
             composable("login") {
                 LoginScreen(
                     onBack = { navController.popBackStack() },
@@ -161,45 +129,6 @@ fun KusicNavHost(container: AppContainer) {
             }
         }
 
-        AnimatedVisibility(
-            visible = showMiniPlayer,
-            enter = slideInVertically(animationSpec = KusicMotion.crispSpring()) { fullHeight -> fullHeight } +
-                fadeIn(animationSpec = tween(200)),
-            exit = slideOutVertically(animationSpec = tween(200)) { fullHeight -> fullHeight } +
-                fadeOut(animationSpec = tween(150)),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            val track = currentTrack
-            if (track != null) {
-                MiniPlayerBar(
-                    track = track,
-                    isPlaying = isPlaying,
-                    onTogglePlayPause = { playbackController.togglePlayPause() },
-                    onOpenQueue = { showGlobalQueueSheet = true },
-                    onClick = { navController.navigate("player") },
-                    positionMsProvider = { playbackStateFlow.value.positionMs },
-                    durationMs = track.durationMs,
-                )
-            }
-        }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = if (showMiniPlayer) 88.dp else 16.dp),
-        )
-
-        if (showGlobalQueueSheet) {
-            QueueBottomSheet(
-                queue = queue,
-                currentTrackId = currentTrack?.id,
-                playMode = playMode,
-                onSelectTrack = { track -> playbackController.selectTrack(track) },
-                onCyclePlayMode = { playbackController.cyclePlayMode() },
-                onDismiss = { showGlobalQueueSheet = false },
-            )
-        }
+        if (showMiniPlayer) com.kusic.app.ui.screens.player.PlayerHost(expanded) { expanded = it }
     }
 }
