@@ -16,7 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF2F5D8C),
+    primary = Color(0xFF505FCE),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFD1E4FF),
     onPrimaryContainer = Color(0xFF001D36),
@@ -24,21 +24,21 @@ private val LightColors = lightColorScheme(
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFD2E4FA),
     onSecondaryContainer = Color(0xFF0B1D31),
-    background = Color(0xFFF7F9FC),
-    onBackground = Color(0xFF171C22),
-    surface = Color(0xFFF7F9FC),
-    onSurface = Color(0xFF171C22),
+    background = Color(0xFFFAFAFD),
+    onBackground = Color(0xFF191C27),
+    surface = Color(0xFFFAFAFD),
+    onSurface = Color(0xFF191C27),
     surfaceVariant = Color(0xFFDCE3EE),
-    onSurfaceVariant = Color(0xFF525C68),
+    onSurfaceVariant = Color(0xFF656A78),
     surfaceContainerLow = Color(0xFFF1F4F9),
     surfaceContainer = Color(0xFFEBF0F6),
-    surfaceContainerHigh = Color(0xFFE4EAF2),
+    surfaceContainerHigh = Color(0xFFEFF0F5),
     surfaceContainerHighest = Color(0xFFDCE3EE),
     outlineVariant = Color(0xFFCFD7E2),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF9ECAFF),
+    primary = Color(0xFFAAB5FF),
     onPrimary = Color(0xFF003258),
     primaryContainer = Color(0xFF124874),
     onPrimaryContainer = Color(0xFFD1E4FF),
@@ -46,15 +46,15 @@ private val DarkColors = darkColorScheme(
     onSecondary = Color(0xFF203243),
     secondaryContainer = Color(0xFF36485D),
     onSecondaryContainer = Color(0xFFD2E4FA),
-    background = Color(0xFF101318),
+    background = Color(0xFF111214),
     onBackground = Color(0xFFE3E8F0),
-    surface = Color(0xFF101318),
+    surface = Color(0xFF111214),
     onSurface = Color(0xFFE3E8F0),
     surfaceVariant = Color(0xFF2B323D),
     onSurfaceVariant = Color(0xFF9CA7B5),
     surfaceContainerLow = Color(0xFF171B21),
     surfaceContainer = Color(0xFF1C2128),
-    surfaceContainerHigh = Color(0xFF232932),
+    surfaceContainerHigh = Color(0xFF282A2F),
     surfaceContainerHighest = Color(0xFF2B323D),
     outlineVariant = Color(0xFF323A46),
 )
@@ -102,7 +102,7 @@ private val KusicTypography = Typography(
 @Composable
 fun KusicTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {

@@ -39,6 +39,9 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
+            container.favorites.ids.collect { ids -> _state.update { it.copy(likedSongIds = ids) } }
+        }
+        viewModelScope.launch {
             playbackController.state.collect { playback ->
                 _state.update {
                     it.copy(
@@ -47,10 +50,6 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             }
-        }
-        viewModelScope.launch {
-            val cache = musicRepository.loadStartupCache()
-            _state.update { it.copy(likedSongIds = cache.likedSongIds) }
         }
     }
 
@@ -92,28 +91,8 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleLike(track: Track) {
-        viewModelScope.launch {
-            val user = authRepository.user.value ?: authRepository.refreshProfile()
-            if (user == null) {
-                _state.update { it.copy(errorMessage = "登录后才能收藏歌曲") }
-                return@launch
-            }
-            val current = _state.value.likedSongIds
-            val targetLiked = track.id !in current
-            val ok = musicRepository.toggleLikeSong(track.id, targetLiked)
-            if (!ok) {
-                _state.update { it.copy(errorMessage = "操作失败，请稍后重试") }
-                return@launch
-            }
-            val updated = if (targetLiked) current + track.id else current - track.id
-            _state.update {
-                it.copy(
-                    likedSongIds = updated,
-                    errorMessage = null,
-                )
-            }
-            val cache = musicRepository.loadStartupCache()
-            musicRepository.saveStartupCache(cache.copy(likedSongIds = updated))
+        container.favorites.toggle(track.id) { reason ->
+            _state.update { it.copy(errorMessage = reason) }
         }
     }
 }

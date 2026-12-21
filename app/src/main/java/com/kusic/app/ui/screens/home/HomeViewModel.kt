@@ -43,6 +43,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun loadAndRefresh() {
         viewModelScope.launch {
             val cache = musicRepository.loadStartupCache()
+            container.favorites.bind(cache.user?.userId, cache.likedSongIds)
             _state.update {
                 it.copy(
                     user = cache.user,
@@ -56,6 +57,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logout() {
         viewModelScope.launch {
+            container.favorites.bind(null, emptySet())
             authRepository.logout()
             _state.update {
                 it.copy(
@@ -77,9 +79,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun refresh() = coroutineScope {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         val user = authRepository.refreshProfile()
+        container.favorites.bind(user?.userId, emptySet())
         val discoverDeferred = async { musicRepository.getPersonalizedPlaylists(12) }
         val likedDeferred = if (user != null) {
-            async { musicRepository.getLikedSongIds(user.userId) }
+            async { container.favorites.refresh(user.userId) }
         } else {
             null
         }
@@ -89,14 +92,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             emptyList()
         }
         val discover = discoverDeferred.await()
-        val liked = likedDeferred?.await()
+        likedDeferred?.await()
         val latest = musicRepository.loadStartupCache()
         val discoverToUse = discover.ifEmpty { latest.discoverPlaylists }
-        val likedToUse = when {
-            user == null -> emptySet()
-            liked.isNullOrEmpty() -> latest.likedSongIds
-            else -> liked ?: emptySet()
-        }
         _state.update {
             it.copy(
                 user = user,
@@ -115,7 +113,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 user = user,
                 userPlaylists = myPlaylists,
                 discoverPlaylists = discoverToUse,
-                likedSongIds = likedToUse,
+                likedSongIds = container.favorites.snapshot(),
             )
         )
     }

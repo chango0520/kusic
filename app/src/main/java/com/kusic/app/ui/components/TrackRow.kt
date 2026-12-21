@@ -60,9 +60,6 @@ fun TrackRow(
         animationSpec = KusicMotion.standardTween(),
         label = "trackRowContainer",
     )
-    val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val heartScale = remember { Animatable(1f) }
 
     Surface(
         modifier = modifier
@@ -148,30 +145,7 @@ fun TrackRow(
                 )
             }
             if (onToggleLike != null) {
-                IconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        scope.launch {
-                            heartScale.snapTo(0.82f)
-                            heartScale.animateTo(1f, KusicMotion.bouncySpring())
-                        }
-                        onToggleLike()
-                    },
-                ) {
-                    Icon(
-                        imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = if (liked) "取消喜欢" else "喜欢",
-                        tint = if (liked) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.graphicsLayer {
-                            scaleX = heartScale.value
-                            scaleY = heartScale.value
-                        },
-                    )
-                }
+                KusicLikeButton(liked, onClick = onToggleLike)
             }
         }
     }

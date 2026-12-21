@@ -45,18 +45,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch {
-            val cache = musicRepository.loadStartupCache()
-            likedSongIds = cache.likedSongIds
-            updateLikedFlag()
-            val cachedUser = cache.user
-            if (cachedUser != null && cachedUser.isLoggedIn) {
-                val fresh = musicRepository.getLikedSongIds(cachedUser.userId)
-                if (fresh.isNotEmpty()) {
-                    likedSongIds = fresh
-                    updateLikedFlag()
-                    val latest = musicRepository.loadStartupCache()
-                    musicRepository.saveStartupCache(latest.copy(likedSongIds = fresh))
-                }
+            container.favorites.ids.collect {
+                likedSongIds = it
+                updateLikedFlag()
             }
         }
     }
@@ -90,22 +81,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleLike() {
         val track = _state.value.playback.currentTrack ?: return
-        viewModelScope.launch {
-            val user = authRepository.user.value ?: authRepository.refreshProfile()
-            if (user == null) {
-                _state.update { it.copy(message = "登录后才能收藏歌曲") }
-                return@launch
-            }
-            val targetLiked = track.id !in likedSongIds
-            val ok = musicRepository.toggleLikeSong(track.id, targetLiked)
-            if (!ok) {
-                _state.update { it.copy(message = "操作失败，请稍后重试") }
-                return@launch
-            }
-            likedSongIds = if (targetLiked) likedSongIds + track.id else likedSongIds - track.id
-            updateLikedFlag()
-            val cache = musicRepository.loadStartupCache()
-            musicRepository.saveStartupCache(cache.copy(likedSongIds = likedSongIds))
+        container.favorites.toggle(track.id) { reason ->
+            _state.update { it.copy(message = reason) }
         }
     }
 }

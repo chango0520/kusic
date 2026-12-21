@@ -22,6 +22,7 @@ class AppContainer(context: Context) {
     val apiClient: NeteaseApiClient
     val authRepository: AuthRepository
     val musicRepository: MusicRepository
+    val favorites: com.kusic.app.data.Favorites
     val playbackController: PlaybackController
 
     init {
@@ -32,6 +33,7 @@ class AppContainer(context: Context) {
         apiClient = NeteaseApiClient(cookieJar)
         authRepository = AuthRepository(apiClient, localStorage, cookieJar)
         musicRepository = MusicRepository(apiClient, localStorage)
+        favorites = com.kusic.app.data.Favorites(authRepository, musicRepository)
         playbackController = PlaybackController(
             context = appContext,
             musicRepository = musicRepository,

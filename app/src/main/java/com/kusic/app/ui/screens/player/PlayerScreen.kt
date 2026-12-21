@@ -152,9 +152,6 @@ fun PlayerScreen(
     var showQualitySheet by rememberSaveable { mutableStateOf(false) }
     var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val heartScale = remember { Animatable(1f) }
 
     LaunchedEffect(chrome.message) {
         chrome.message?.let { message ->
@@ -299,38 +296,10 @@ fun PlayerScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        scope.launch {
-                            heartScale.snapTo(0.82f)
-                            heartScale.animateTo(1f, KusicMotion.bouncySpring())
-                        }
-                        viewModel.toggleLike()
-                    },
-                    enabled = track != null,
-                ) {
-                    Icon(
-                        imageVector = if (chrome.isLiked) {
-                            Icons.Rounded.Favorite
-                        } else {
-                            Icons.Rounded.FavoriteBorder
-                        },
-                        contentDescription = if (chrome.isLiked) "取消喜欢" else "喜欢",
-                        tint = if (chrome.isLiked) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.graphicsLayer {
-                            scaleX = heartScale.value
-                            scaleY = heartScale.value
-                        },
-                    )
-                }
-            }
+                if (track != null) com.kusic.app.ui.components.KusicLikeButton(chrome.isLiked, true, viewModel::toggleLike)
+        }
 
-            PlaybackProgressSection(
+        PlaybackProgressSection(
                 stateFlow = stateFlow,
                 onSeekTo = viewModel::seekTo,
                 modifier = Modifier
