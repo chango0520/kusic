@@ -110,8 +110,6 @@ private data class PlayerChromeState(
 fun PlayerScreen(
     showLyrics: Boolean,
     setLyrics: (Boolean) -> Unit,
-    miniQueue: Boolean,
-    closeQueue: () -> Unit,
     anchor: Modifier,
     viewModel: PlayerViewModel = viewModel(),
     onBack: () -> Unit = {},
@@ -205,7 +203,7 @@ fun PlayerScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "收起播放器",
+                        contentDescription = "收起播放器", tint = Color.White,
                     )
                 }
                 if (showLyrics) Column(Modifier.align(Alignment.CenterStart).padding(start=108.dp,end=82.dp)) {
@@ -260,8 +258,6 @@ fun PlayerScreen(
                         PlayerLyricsContent(
                             stateFlow = stateFlow,
                             onSeekTo = viewModel::seekTo,
-                            onToggleTranslation = viewModel::toggleTranslation,
-                            onShowCover = { setLyrics(false) },
                         )
                     } else {
                         Box(anchor.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -309,7 +305,7 @@ fun PlayerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .padding(top = 8.dp, bottom = 20.dp),
+                    .padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -333,14 +329,14 @@ fun PlayerScreen(
                                 PlayMode.SINGLE_LOOP -> Icons.Rounded.RepeatOne
                                 PlayMode.SHUFFLE -> Icons.Rounded.Shuffle
                             },
-                            contentDescription = mode.label,
+                            contentDescription = mode.label, tint = Color.White,
                         )
                     }
                 }
                 IconButton(onClick = viewModel::playPrevious) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "上一首",
+                        contentDescription = "上一首", tint = Color.White,
                         modifier = Modifier.size(32.dp),
                     )
                 }
@@ -348,21 +344,35 @@ fun PlayerScreen(
                 IconButton(onClick = viewModel::playNext) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "下一首",
+                        contentDescription = "下一首", tint = Color.White,
                         modifier = Modifier.size(32.dp),
                     )
                 }
                 IconButton(onClick = { showQueueSheet = true }) {
                     Icon(
                         imageVector = Icons.Rounded.QueueMusic,
-                        contentDescription = "播放队列",
+                        contentDescription = "播放队列", tint = Color.White,
                     )
                 }
             }
-            if (!showLyrics && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 560) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center) {
-                    TextButton(onClick={setLyrics(true)}) { Text("歌词",color=Color.White) }
-                    TextButton(onClick={showQualitySheet=true}) { Text("音质",color=Color.White) }
+            Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 18.dp)) {
+                TextButton(onClick = { setLyrics(!showLyrics) }, modifier = Modifier.align(Alignment.Center)) {
+                    AnimatedContent(showLyrics, label = "viewToggle") { lyrics ->
+                        Text(if (lyrics) "封面" else "歌词", color = Color.White)
+                    }
+                }
+                if (showLyrics) {
+                    val translation by remember(stateFlow) {
+                        stateFlow.map { it.playback.lyrics }.distinctUntilChanged()
+                            .map { lines -> lines.any { it.translation.isNotBlank() } }
+                    }.collectAsStateWithLifecycle(false)
+                    if (translation) {
+                        val enabled by remember(stateFlow) { stateFlow.map { it.playback.showTranslation }.distinctUntilChanged() }
+                            .collectAsStateWithLifecycle(stateFlow.value.playback.showTranslation)
+                        TextButton(onClick = viewModel::toggleTranslation, modifier = Modifier.align(Alignment.CenterEnd)) {
+                            Text(if (enabled) "译 ✓" else "译", color = Color.White)
+                        }
+                    }
                 }
             }
         }
@@ -385,7 +395,7 @@ fun PlayerScreen(
         )
     }
 
-    if (showQueueSheet || miniQueue) {
+    if (showQueueSheet) {
         val queue by remember(stateFlow) { stateFlow.map { it.playback.queue }.distinctUntilChanged() }
             .collectAsStateWithLifecycle(stateFlow.value.playback.queue)
         QueueBottomSheet(
@@ -394,7 +404,7 @@ fun PlayerScreen(
             playMode = chrome.playMode,
             onSelectTrack = { selected -> viewModel.selectTrack(selected) },
             onCyclePlayMode = viewModel::cyclePlayMode,
-            onDismiss = { showQueueSheet = false; closeQueue() },
+            onDismiss = { showQueueSheet = false },
         )
     }
 }
@@ -403,23 +413,13 @@ fun PlayerScreen(
 private fun PlayerLyricsContent(
     stateFlow: kotlinx.coroutines.flow.StateFlow<PlayerUiState>,
     onSeekTo: (Long) -> Unit,
-    onToggleTranslation: () -> Unit,
-    onShowCover: () -> Unit,
 ) {
     val uiState by stateFlow.collectAsStateWithLifecycle()
     val playback = uiState.playback
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) {
-            if (playback.loadingLyrics) Text("正在载入歌词…")
-            else key(playback.currentTrack?.id) {
-                LyricView(playback.lyrics,playback.positionMs,playback.showTranslation,onSeekTo,Modifier.fillMaxSize())
-            }
-        }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center) {
-            if (remember(playback.lyrics) { playback.lyrics.any { it.translation.isNotBlank() } }) {
-                TextButton(onClick=onToggleTranslation) { Text(if(playback.showTranslation) "译 ✓" else "译",color=Color.White) }
-            }
-            TextButton(onClick=onShowCover) { Text("封面",color=Color.White) }
+    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+        if (playback.loadingLyrics) Text("正在载入歌词…")
+        else key(playback.currentTrack?.id) {
+            LyricView(playback.lyrics,playback.positionMs,playback.showTranslation,onSeekTo,Modifier.fillMaxSize())
         }
     }
 }

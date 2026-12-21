@@ -18,6 +18,7 @@ class AppContainer(context: Context) {
 
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val localStorage: LocalStorage = LocalStorage(appContext)
+    val searchHistory by lazy { com.kusic.app.data.SearchHistory(localStorage) }
     val cookieJar: PersistentCookieJar
     val apiClient: NeteaseApiClient
     val authRepository: AuthRepository

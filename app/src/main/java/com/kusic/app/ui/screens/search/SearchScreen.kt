@@ -1,4 +1,6 @@
 package com.kusic.app.ui.screens.search
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.animation.AnimatedContent
@@ -160,23 +162,14 @@ fun SearchScreen(
             }
         }
 
-        AnimatedContent(
-            targetState = contentState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            transitionSpec = {
-                fadeIn(animationSpec = tween(KusicMotion.FAST_MS)) togetherWith
-                    fadeOut(animationSpec = tween(KusicMotion.FAST_MS))
-            },
-            label = "searchContent",
-        ) { content ->
-            when (content) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when (contentState) {
                 SearchContentState.Idle -> {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(16.dp),
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp).padding(bottom = navBottom + 92.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (state.history.isNotEmpty()) {
@@ -200,7 +193,12 @@ fun SearchScreen(
                                 state.history.forEach { keyword ->
                                     SuggestionChip(
                                         onClick = { viewModel.search(keyword) },
-                                        label = { Text(keyword) },
+                                        label = { Text(keyword, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        trailingIcon = {
+                                            IconButton(onClick = { viewModel.removeHistory(keyword) }, modifier = Modifier.size(32.dp)) {
+                                                Icon(Icons.Rounded.Close, "删除 $keyword", Modifier.size(16.dp))
+                                            }
+                                        },
                                         shape = KusicShapes.extraLarge,
                                         colors = SuggestionChipDefaults.suggestionChipColors(
                                             containerColor = MaterialTheme.colorScheme.secondaryContainer,

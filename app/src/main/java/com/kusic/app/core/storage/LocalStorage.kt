@@ -34,6 +34,14 @@ class LocalStorage(context: Context) {
         Unit
     }
 
+    suspend fun loadHistory(): List<String> = withContext(Dispatchers.IO) {
+        readJson(File(rootDir, "search_history.json"), emptyList<String>())
+    }
+
+    suspend fun saveHistory(words: List<String>) = withContext(Dispatchers.IO) {
+        writeJson(File(rootDir, "search_history.json"), words)
+    }
+
     suspend fun loadSettings(): AppSettings = withContext(Dispatchers.IO) {
         readJson(File(rootDir, "settings.json"), AppSettings())
     }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.kusic.app.KusicApp
 import com.kusic.app.model.Track
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,7 +30,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
     private val container = (application as KusicApp).container
     private val musicRepository = container.musicRepository
-    private val authRepository = container.authRepository
+    private val history = container.searchHistory
     private val playbackController = container.playbackController
 
     private val _state = MutableStateFlow(SearchUiState())
@@ -38,6 +39,9 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     private var searchJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            history.words.collect { words -> _state.update { it.copy(history = words) } }
+        }
         viewModelScope.launch {
             container.favorites.ids.collect { ids -> _state.update { it.copy(likedSongIds = ids) } }
         }
@@ -54,7 +58,9 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onQueryChange(query: String) {
-        _state.update { it.copy(query = query) }
+        searchJob?.cancel()
+        _state.update { it.copy(query = query, isSearching = false, hasSearched = false,
+            results = emptyList(), errorMessage = null) }
     }
 
     fun search(keyword: String = _state.value.query) {
@@ -66,12 +72,13 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                 isSearching = true,
                 hasSearched = true,
                 errorMessage = null,
-                history = (listOf(query) + it.history.filter { old -> old != query }).take(10),
             )
         }
         searchJob?.cancel()
+        history.submit(query)
         searchJob = viewModelScope.launch {
             val results = musicRepository.searchSongs(query)
+            ensureActive()
             _state.update {
                 it.copy(
                     results = results,
@@ -83,8 +90,10 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun clearHistory() {
-        _state.update { it.copy(history = emptyList()) }
+        history.clear()
     }
+
+    fun removeHistory(word: String) = history.remove(word)
 
     fun playTrack(track: Track) {
         playbackController.playTrack(track, _state.value.results, 0L)

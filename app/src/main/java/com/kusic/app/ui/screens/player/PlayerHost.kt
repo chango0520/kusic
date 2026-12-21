@@ -99,12 +99,14 @@ internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
                 if (p < .26f) Box(Modifier.graphicsLayer { alpha=(1-4*p).coerceAtLeast(0f) }.then(swipe)) {
                     MiniPlayerBar(track,ui?.second==true,vm,{queue=true},open)
                 }
-                if (p > 0f || queue) Box(Modifier.requiredSize(width,height).graphicsLayer {
+                if (p > 0f) Box(Modifier.requiredSize(width,height).graphicsLayer {
                     alpha = p
                 }) {
                     MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFBBC6FF),onSurfaceVariant=Color(0xFFD5D6DE))) {
-                    PlayerScreen(lyrics,{ lyrics=it },queue,{queue=false},
-                        Modifier.onSizeChanged { available = with(density) { it.height.toDp() } },vm) { expand(false) }
+                        CompositionLocalProvider(LocalContentColor provides Color.White) {
+                            PlayerScreen(lyrics,{ lyrics=it },
+                                Modifier.onSizeChanged { available = with(density) { it.height.toDp() } },vm) { expand(false) }
+                        }
                     }
                 }
             }
@@ -123,5 +125,10 @@ internal fun PlayerHost(expanded: Boolean, expand: (Boolean) -> Unit) {
             }
             if (buffering) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp),color=Color.White)
         }
+    }
+    if (queue) {
+        val items by remember(vm) { vm.state.map { it.playback.queue to it.playback.playMode }
+            .distinctUntilChanged() }.collectAsStateWithLifecycle(vm.state.value.playback.let { it.queue to it.playMode })
+        QueueBottomSheet(items.first, track.id, items.second, vm::selectTrack, vm::cyclePlayMode) { queue = false }
     }
 }
