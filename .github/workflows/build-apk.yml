@@ -48,6 +48,7 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           test -x "$tools/apksigner"
           echo "$tools" >> "$GITHUB_PATH"
+          echo "APKSIG_JAR=$tools/lib/apksigner.jar" >> "$GITHUB_ENV"
       - name: Align release APK
         run: |
           zipalign -f -P 16 4 app-release-unsigned.apk aligned.apk
@@ -79,9 +80,24 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PIN" =~ ^[a-fA-F0-9]{64}$ ]]
-          apksigner verify --print-certs "$OUT" > "$RUNNER_TEMP/cert-info"
-          actual=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/cert-info")
-          [[ "${actual,,}" == "${PIN,,}" ]] || { echo '::error::Certificate mismatch'; exit 1; }
+          apksigner verify "$OUT"
+          # Read the signer certificate directly, independent of CLI wording and localization.
+          cat > "$RUNNER_TEMP/Verify.java" <<'JAVA'
+          import com.android.apksig.ApkVerifier;
+          import java.io.File;
+          import java.security.MessageDigest;
+          public class Verify {
+              public static void main(String[] args) throws Exception {
+                  var result = new ApkVerifier.Builder(new File(args[0])).build().verify();
+                  var certs = result.getSignerCertificates();
+                  if (!result.isVerified() || certs.size() != 1) throw new SecurityException("Invalid APK or signer count");
+                  byte[] digest = MessageDigest.getInstance("SHA-256").digest(certs.get(0).getEncoded());
+                  for (byte b : digest) System.out.printf("%02x", b & 255);
+              }
+          }
+          JAVA
+          actual=$(java -cp "$APKSIG_JAR" "$RUNNER_TEMP/Verify.java" "$OUT")
+          [[ "$actual" == "${PIN,,}" ]] || { echo '::error::DER certificate fingerprint mismatch'; exit 1; }
           sha256sum "$OUT" > "$OUT.sha256"
           echo "Verified signing certificate: $actual" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verified release
