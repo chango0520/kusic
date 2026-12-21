@@ -83,6 +83,10 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun clearHistory() {
+        _state.update { it.copy(history = emptyList()) }
+    }
+
     fun playTrack(track: Track) {
         playbackController.playTrack(track, _state.value.results, 0L)
     }

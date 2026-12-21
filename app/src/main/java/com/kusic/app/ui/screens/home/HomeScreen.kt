@@ -1,5 +1,6 @@
 package com.kusic.app.ui.screens.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,45 +8,66 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
 import com.kusic.app.model.Playlist
 import com.kusic.app.model.UserProfile
+import com.kusic.app.ui.components.KusicImage
 import com.kusic.app.ui.components.PlaylistCard
+import com.kusic.app.ui.components.PlaylistCardSkeleton
+import com.kusic.app.ui.components.PlaylistRowSkeleton
+import com.kusic.app.ui.theme.KusicShapes
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
@@ -55,85 +77,100 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.loadAndRefresh() }
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(state.errorMessage) {
+        state.errorMessage?.let { message -> snackbarHostState.showSnackbar(message) }
+    }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item {
-            HomeHeader(
-                user = state.user,
-                onOpenLogin = onOpenLogin,
-                onLogout = viewModel::logout,
-            )
-        }
-        item {
-            SearchEntry(onClick = onOpenSearch)
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("我的歌单", style = MaterialTheme.typography.titleMedium)
-                val user = state.user
-                if (user == null || !user.isLoggedIn) {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text("登录后查看你的歌单", style = MaterialTheme.typography.bodyLarge)
-                            Button(onClick = onOpenLogin) {
-                                Text("去登录")
+    Box(modifier = Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = state.isLoading,
+            onRefresh = viewModel::loadAndRefresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = navBottom + 96.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item {
+                    HomeHeader(
+                        user = state.user,
+                        onOpenLogin = onOpenLogin,
+                        onLogout = viewModel::logout,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 12.dp),
+                    )
+                }
+                item {
+                    SearchEntry(
+                        onClick = onOpenSearch,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    )
+                }
+                item {
+                    MyPlaylistsSection(
+                        state = state,
+                        onOpenPlaylist = onOpenPlaylist,
+                        onOpenLogin = onOpenLogin,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "推荐歌单",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        when {
+                            state.isLoading && state.discoverPlaylists.isEmpty() -> {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                ) {
+                                    items(3) { PlaylistCardSkeleton() }
+                                }
+                            }
+                            state.discoverPlaylists.isEmpty() -> {
+                                Text(
+                                    text = "暂无推荐",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
+                            else -> {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                ) {
+                                    items(state.discoverPlaylists, key = { it.id }) { playlist ->
+                                        PlaylistCard(
+                                            playlist = playlist,
+                                            onClick = { onOpenPlaylist(playlist) },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                } else if (state.myPlaylists.isEmpty()) {
-                    Text(
-                        text = if (state.isLoading) "加载中…" else "暂无歌单",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                } else {
-                    state.myPlaylists.forEach { playlist ->
-                        PlaylistRowItem(
-                            playlist = playlist,
-                            onClick = { onOpenPlaylist(playlist) },
-                        )
-                    }
                 }
             }
         }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("推荐歌单", style = MaterialTheme.typography.titleMedium)
-                if (state.discoverPlaylists.isEmpty()) {
-                    Text(
-                        text = if (state.isLoading) "加载中…" else "暂无推荐",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(state.discoverPlaylists) { playlist ->
-                            PlaylistCard(
-                                playlist = playlist,
-                                onClick = { onOpenPlaylist(playlist) },
-                                modifier = Modifier.width(140.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        state.errorMessage?.let { message ->
-            item {
-                Text(
-                    text = message,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 88.dp),
+        )
     }
 }
 
@@ -142,122 +179,302 @@ private fun HomeHeader(
     user: UserProfile?,
     onOpenLogin: () -> Unit,
     onLogout: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val loggedIn = user != null && user.isLoggedIn
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
+
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (user != null && user.avatarUrl.isNotBlank()) {
-            AsyncImage(
-                model = user.avatarUrl,
-                contentDescription = user.nickname,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape),
-            )
-        } else {
+        Text(
+            text = "Kusic",
+            style = MaterialTheme.typography.headlineMedium,
+            letterSpacing = (-0.5).sp,
+            modifier = Modifier.weight(1f),
+        )
+        Box {
             Surface(
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable {
+                        if (loggedIn) {
+                            menuExpanded = true
+                        } else {
+                            onOpenLogin()
+                        }
+                    },
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                Row(
+                    modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val avatarUrl = user?.avatarUrl.orEmpty()
+                    if (avatarUrl.isNotBlank()) {
+                        KusicImage(
+                            model = avatarUrl,
+                            contentDescription = user?.nickname,
+                            modifier = Modifier.size(32.dp),
+                            shape = CircleShape,
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Person,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = user?.nickname?.takeIf { it.isNotBlank() } ?: "登录",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 96.dp),
                     )
                 }
             }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = user?.nickname?.takeIf { it.isNotBlank() } ?: "未登录",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (user != null && user.isLoggedIn && user.isVip) {
-                Text(
-                    text = "网易云 VIP",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(
+                                text = user?.nickname?.takeIf { it.isNotBlank() } ?: "已登录",
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            if (user?.isVip == true) {
+                                Text(
+                                    text = "网易云 VIP",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    },
+                    onClick = {},
+                    enabled = false,
+                )
+                DropdownMenuItem(
+                    text = { Text("退出登录") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Logout,
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        showLogoutDialog = true
+                    },
                 )
             }
         }
-        if (user != null && user.isLoggedIn) {
-            IconButton(onClick = onLogout) {
-                Icon(
-                    imageVector = Icons.Rounded.Logout,
-                    contentDescription = "退出登录",
-                )
-            }
-        } else {
-            TextButton(onClick = onOpenLogin) {
-                Text("登录")
-            }
-        }
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("退出登录") },
+            text = { Text("确定要退出当前账号吗？退出后将无法同步歌单与红心。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutDialog = false
+                        onLogout()
+                    },
+                ) {
+                    Text("退出")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text("取消")
+                }
+            },
+        )
     }
 }
 
 @Composable
-private fun SearchEntry(onClick: () -> Unit) {
+private fun SearchEntry(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .height(52.dp)
+            .clip(KusicShapes.extraLarge)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = KusicShapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.width(10.dp))
             Text(
-                text = "搜索歌曲 / 歌手 / 歌单",
+                text = "搜索歌曲、歌手或专辑",
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
 @Composable
-private fun PlaylistRowItem(playlist: Playlist, onClick: () -> Unit) {
+private fun MyPlaylistsSection(
+    state: HomeUiState,
+    onOpenPlaylist: (Playlist) -> Unit,
+    onOpenLogin: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val user = state.user
+    val loggedIn = user != null && user.isLoggedIn
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "我的歌单",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (loggedIn) {
+                Text(
+                    text = "${state.myPlaylists.size} 个",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        when {
+            state.isLoading && state.myPlaylists.isEmpty() && loggedIn -> {
+                repeat(3) { PlaylistRowSkeleton() }
+            }
+            !loggedIn -> {
+                LoginPromptCard(onClick = onOpenLogin)
+            }
+            state.myPlaylists.isEmpty() -> {
+                Text(
+                    text = "暂无歌单",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            else -> {
+                state.myPlaylists.forEach { playlist ->
+                    PlaylistRowItem(
+                        playlist = playlist,
+                        onClick = { onOpenPlaylist(playlist) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoginPromptCard(
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = KusicShapes.medium,
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.LibraryMusic,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+                text = "登录网易云，同步你的歌单与红心",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = onClick,
+                shape = KusicShapes.extraLarge,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                Text("去登录")
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistRowItem(
+    playlist: Playlist,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
+        KusicImage(
             model = playlist.thumbCoverUrl,
             contentDescription = playlist.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(8.dp)),
+            modifier = Modifier.size(56.dp),
+            shape = RoundedCornerShape(12.dp),
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = playlist.name,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             val meta = buildString {
                 append("${playlist.trackCount} 首")
-                if (playlist.playCount > 0) append(" · ${playlist.playCountText} 播放")
+                if (playlist.playCount > 0) append(" · ${playlist.playCountText}")
             }
             Text(
                 text = meta,
@@ -267,5 +484,10 @@ private fun PlaylistRowItem(playlist: Playlist, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+        )
     }
 }

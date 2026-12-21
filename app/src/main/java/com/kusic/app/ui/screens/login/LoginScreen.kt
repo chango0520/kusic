@@ -6,7 +6,12 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,8 +22,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,32 +34,42 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kusic.app.core.qr.QrBitmapGenerator
+import com.kusic.app.ui.theme.KusicMotion
+import com.kusic.app.ui.theme.KusicShapes
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
     viewModel: LoginViewModel = viewModel(),
@@ -60,6 +77,9 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
@@ -74,44 +94,94 @@ fun LoginScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowBack,
-                    contentDescription = "返回",
+    LaunchedEffect(state.qrError) {
+        state.qrError?.let { message -> snackbarHostState.showSnackbar(message) }
+    }
+
+    LaunchedEffect(state.cookieError) {
+        state.cookieError?.let { message -> snackbarHostState.showSnackbar(message) }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowBack,
+                        contentDescription = "返回",
+                    )
+                }
+                Text(
+                    text = "登录网易云音乐",
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
-            Text(
-                text = "登录网易云音乐",
-                style = MaterialTheme.typography.titleMedium,
-            )
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                SegmentedButton(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                ) {
+                    Text("扫码登录")
+                }
+                SegmentedButton(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                ) {
+                    Text("Cookie 登录")
+                }
+            }
+            AnimatedContent(
+                targetState = selectedTab,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(KusicMotion.MEDIUM_MS)) togetherWith
+                        fadeOut(animationSpec = tween(KusicMotion.FAST_MS))
+                },
+                label = "loginTabContent",
+            ) { tab ->
+                if (tab == 0) {
+                    QrLoginPanel(
+                        state = state,
+                        onRefresh = viewModel::refreshQr,
+                        onSaveQr = { bitmap ->
+                            val saved = saveBitmapToGallery(context, bitmap)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (saved) "二维码已保存到相册" else "保存失败",
+                                )
+                            }
+                        },
+                    )
+                } else {
+                    CookieLoginPanel(
+                        state = state,
+                        onInputChange = viewModel::onCookieInputChange,
+                        onSubmit = viewModel::loginWithCookie,
+                    )
+                }
+            }
         }
-        TabRow(selectedTabIndex = selectedTab) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text("扫码登录") },
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text("Cookie 登录") },
-            )
-        }
-        when (selectedTab) {
-            0 -> QrLoginPanel(state = state, onRefresh = viewModel::refreshQr)
-            else -> CookieLoginPanel(
-                state = state,
-                onInputChange = viewModel::onCookieInputChange,
-                onSubmit = viewModel::loginWithCookie,
-            )
-        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+        )
     }
 }
 
@@ -119,11 +189,13 @@ fun LoginScreen(
 private fun QrLoginPanel(
     state: LoginUiState,
     onRefresh: () -> Unit,
+    onSaveQr: (Bitmap) -> Unit,
 ) {
-    val context = LocalContext.current
     val bitmap = remember(state.qrContent) {
         state.qrContent?.let { content -> QrBitmapGenerator.generate(content, 600) }
     }
+    val hasQr = bitmap != null && state.qrStatus != QrLoginStatus.LOADING
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -131,32 +203,66 @@ private fun QrLoginPanel(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(240.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White),
-            contentAlignment = Alignment.Center,
+        Surface(
+            modifier = Modifier.size(240.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = Color.White,
+            shadowElevation = 8.dp,
         ) {
-            when {
-                state.qrStatus == QrLoginStatus.LOADING -> CircularProgressIndicator()
-                bitmap != null -> Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = "登录二维码",
-                    modifier = Modifier.fillMaxSize(),
-                )
-                else -> Text(
-                    text = state.qrError ?: "二维码不可用",
-                    color = Color.Black,
-                )
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Crossfade(
+                    targetState = hasQr,
+                    animationSpec = tween(KusicMotion.MEDIUM_MS),
+                    label = "qrFade",
+                ) { showQr ->
+                    if (showQr && bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "登录二维码",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp),
+                        )
+                    } else if (state.qrStatus == QrLoginStatus.LOADING) {
+                        CircularProgressIndicator()
+                    } else {
+                        Text(
+                            text = state.qrError ?: "二维码不可用",
+                            color = Color.Black,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                }
+                if (state.qrStatus == QrLoginStatus.EXPIRED) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Button(
+                            onClick = onRefresh,
+                            shape = KusicShapes.extraLarge,
+                        ) {
+                            Text("点击刷新")
+                        }
+                    }
+                }
             }
         }
         Text(
             text = qrStatusText(state),
             style = MaterialTheme.typography.bodyLarge,
         )
-        if (state.qrStatus == QrLoginStatus.EXPIRED || state.qrStatus == QrLoginStatus.ERROR) {
-            Button(onClick = onRefresh) {
+        if (state.qrStatus == QrLoginStatus.ERROR) {
+            Button(
+                onClick = onRefresh,
+                shape = KusicShapes.extraLarge,
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = null,
@@ -167,14 +273,10 @@ private fun QrLoginPanel(
             }
         }
         if (bitmap != null && state.qrStatus != QrLoginStatus.LOADING) {
-            OutlinedButton(onClick = {
-                val saved = saveBitmapToGallery(context, bitmap)
-                Toast.makeText(
-                    context,
-                    if (saved) "二维码已保存到相册" else "保存失败",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }) {
+            OutlinedButton(
+                onClick = { onSaveQr(bitmap) },
+                shape = KusicShapes.extraLarge,
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Save,
                     contentDescription = null,
@@ -223,19 +325,15 @@ private fun CookieLoginPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 120.dp),
+            shape = KusicShapes.small,
             minLines = 4,
             maxLines = 8,
             placeholder = { Text("MUSIC_U=... 或直接粘贴值") },
         )
-        state.cookieError?.let { error ->
-            Text(
-                text = error,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
         Button(
             onClick = onSubmit,
             enabled = !state.isVerifyingCookie,
+            shape = KusicShapes.extraLarge,
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (state.isVerifyingCookie) {

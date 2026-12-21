@@ -1,47 +1,74 @@
 package com.kusic.app.ui.screens.playlist
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
+import com.kusic.app.ui.components.KusicImage
 import com.kusic.app.ui.components.TrackRow
+import com.kusic.app.ui.components.TrackRowSkeleton
+import com.kusic.app.ui.theme.KusicMotion
+import com.kusic.app.ui.theme.KusicShapes
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PlaylistDetailScreen(
     playlistId: Long,
@@ -52,11 +79,113 @@ fun PlaylistDetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(playlistId) { viewModel.load(playlistId, playlistName) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    val listState = rememberLazyListState()
+    val showBarTitle by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 }
+    }
+    val barColor by animateColorAsState(
+        targetValue = if (showBarTitle) {
+            MaterialTheme.colorScheme.surfaceContainer
+        } else {
+            Color.Transparent
+        },
+        animationSpec = KusicMotion.standardTween(),
+        label = "playlistBarColor",
+    )
+    val titleAlpha by animateFloatAsState(
+        targetValue = if (showBarTitle) 1f else 0f,
+        animationSpec = KusicMotion.standardTween(),
+        label = "playlistTitleAlpha",
+    )
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(state.errorMessage) {
+        state.errorMessage?.let { message -> snackbarHostState.showSnackbar(message) }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = statusTop,
+                bottom = navBottom + 96.dp,
+            ),
+        ) {
+            item(key = "header") {
+                PlaylistHeader(
+                    state = state,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            item(key = "actions") {
+                PlaylistActions(
+                    state = state,
+                    onPlayAll = viewModel::playAll,
+                    onQueryChange = viewModel::onQueryChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            if (state.isLoading && state.tracks.isEmpty()) {
+                items(6) { TrackRowSkeleton() }
+            } else {
+                item(key = "empty") {
+                    val empty = state.displayedTracks.isEmpty()
+                    AnimatedContent(
+                        targetState = empty,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(KusicMotion.FAST_MS)) togetherWith
+                                fadeOut(animationSpec = tween(KusicMotion.FAST_MS))
+                        },
+                        label = "playlistEmptyState",
+                    ) { isEmpty ->
+                        if (isEmpty) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(32.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (state.tracks.isEmpty()) "暂无歌曲" else "没有匹配的歌曲",
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.height(0.dp))
+                        }
+                    }
+                }
+                items(
+                    items = state.displayedTracks,
+                    key = { track -> track.id },
+                ) { track ->
+                    TrackRow(
+                        track = track,
+                        isCurrent = state.currentTrackId == track.id,
+                        isPlaying = state.currentTrackId == track.id && state.isPlaying,
+                        liked = track.id in state.likedSongIds,
+                        onClick = { viewModel.playTrack(track) },
+                        onToggleLike = { viewModel.toggleLike(track) },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                .background(barColor)
+                .statusBarsPadding()
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
@@ -70,73 +199,76 @@ fun PlaylistDetailScreen(
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .graphicsLayer { alpha = titleAlpha },
             )
         }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 24.dp),
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 88.dp),
+        )
+    }
+}
+
+@Composable
+private fun PlaylistHeader(
+    state: PlaylistDetailUiState,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.background(
+            Brush.verticalGradient(
+                listOf(
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+                    Color.Transparent,
+                ),
+            ),
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            item {
-                PlaylistHeader(state = state, onPlayAll = viewModel::playAll)
-            }
-            item {
-                OutlinedTextField(
-                    value = state.query,
-                    onValueChange = viewModel::onQueryChange,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    singleLine = true,
-                    placeholder = { Text("在歌单中搜索") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                        )
-                    },
+            KusicImage(
+                model = state.coverUrl,
+                contentDescription = state.name,
+                modifier = Modifier
+                    .size(116.dp)
+                    .shadow(4.dp, KusicShapes.medium),
+                shape = KusicShapes.medium,
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = state.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-            if (state.isLoading && state.tracks.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-            } else if (state.displayedTracks.isEmpty()) {
-                item {
+                if (state.creatorName.isNotBlank()) {
                     Text(
-                        text = if (state.tracks.isEmpty()) "暂无歌曲" else "没有匹配的歌曲",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        textAlign = TextAlign.Center,
+                        text = state.creatorName,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            } else {
-                items(state.displayedTracks) { track ->
-                    TrackRow(
-                        track = track,
-                        isCurrent = state.currentTrackId == track.id,
-                        isPlaying = state.currentTrackId == track.id && state.isPlaying,
-                        liked = track.id in state.likedSongIds,
-                        onClick = { viewModel.playTrack(track) },
-                        onToggleLike = { viewModel.toggleLike(track) },
-                    )
-                }
-            }
-            state.errorMessage?.let { message ->
-                item {
+                if (state.description.isNotBlank()) {
                     Text(
-                        text = message,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(16.dp),
+                        text = state.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -145,69 +277,105 @@ fun PlaylistDetailScreen(
 }
 
 @Composable
-private fun PlaylistHeader(
+private fun PlaylistActions(
     state: PlaylistDetailUiState,
     onPlayAll: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Button(
+            onClick = onPlayAll,
+            enabled = state.tracks.isNotEmpty(),
+            shape = KusicShapes.extraLarge,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.height(46.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (state.tracks.isNotEmpty()) {
+                    "播放全部 · ${state.tracks.size} 首"
+                } else {
+                    "播放全部"
+                },
+                maxLines = 1,
+            )
+        }
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .height(46.dp),
+            shape = KusicShapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            PlaylistFilterField(
+                query = state.query,
+                onQueryChange = onQueryChange,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaylistFilterField(
+    query: String,
+    onQueryChange: (String) -> Unit,
 ) {
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
+            .fillMaxSize()
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        AsyncImage(
-            model = state.coverUrl,
-            contentDescription = state.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(108.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(16.dp))
-        Column(
+        Box(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Text(
-                text = state.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            if (query.isEmpty()) {
+                Text(
+                    text = "在歌单中搜索",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth(),
             )
-            if (state.creatorName.isNotBlank()) {
-                Text(
-                    text = state.creatorName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (state.description.isNotBlank()) {
-                Text(
-                    text = state.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            Button(
-                onClick = onPlayAll,
-                enabled = state.tracks.isNotEmpty(),
+        }
+        if (query.isNotEmpty()) {
+            IconButton(
+                onClick = { onQueryChange("") },
+                modifier = Modifier.size(28.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (state.tracks.isNotEmpty()) {
-                        "播放全部（${state.tracks.size}）"
-                    } else {
-                        "播放全部"
-                    },
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "清空",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
