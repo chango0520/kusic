@@ -39,7 +39,7 @@ jobs:
           lines = []
           for raw in open('/tmp/ci.log', errors='replace'):
               line = raw.rstrip('\n')
-              if line.startswith('e: ') or 'FAILURE:' in line or 'FAILED' in line or line.strip().startswith('> '):
+              if line.startswith('e: ') or 'error:' in line or 'Unresolved' in line or 'FAILED' in line:
                   lines.append(line)
           for line in lines[:25]:
               msg = line.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
