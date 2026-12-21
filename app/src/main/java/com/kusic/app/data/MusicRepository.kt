@@ -47,7 +47,4 @@ class MusicRepository(
 
     suspend fun resolveSongUrl(songId: Long, quality: AudioQuality): ResolvedSongUrl? =
         api.getSongUrl(songId, quality)
-
-    suspend fun scrobbleTrack(songId: Long, sourceId: Long, playedSec: Int): Int? =
-        api.scrobbleTrack(songId, sourceId, playedSec)
 }

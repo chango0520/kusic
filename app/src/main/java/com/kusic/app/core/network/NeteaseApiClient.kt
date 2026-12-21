@@ -311,31 +311,6 @@ class NeteaseApiClient(private val cookieJar: PersistentCookieJar) {
         return LrcParser.parse(lrc, tlyric)
     }
 
-    suspend fun scrobbleTrack(songId: Long, sourceId: Long, playedSec: Int): Int? {
-        if (cookieJar.getCookie("MUSIC_U").isNullOrEmpty()) return null
-        if (songId <= 0L || playedSec < 10) return null
-        val inner = buildJsonObject {
-            put("download", 0)
-            put("end", "playend")
-            put("id", songId)
-            put("sourceId", if (sourceId > 0L) sourceId.toString() else "")
-            put("time", playedSec)
-            put("type", "song")
-            put("wifi", 0)
-            put("source", "list")
-        }
-        val log = buildJsonObject {
-            put("action", "play")
-            put("json", inner)
-        }
-        val logs = buildJsonArray { add(log) }.toString()
-        val res = postWeApi(
-            "/weapi/feedback/weblog",
-            buildJsonObject { put("logs", logs) }
-        )
-        return (res?.get("code") as? JsonPrimitive)?.intOrNull
-    }
-
     suspend fun getSongUrl(songId: Long, quality: AudioQuality): ResolvedSongUrl? =
         withContext(Dispatchers.IO) {
             val key = "${songId}_${quality.name}"
@@ -464,6 +439,7 @@ internal fun parseTrack(obj: JsonObject): Track {
         id = id,
         name = name,
         artists = artists,
+        artistRefs = artistArray.artists(),
         albumId = albumId,
         albumName = albumName,
         coverUrl = coverUrl,

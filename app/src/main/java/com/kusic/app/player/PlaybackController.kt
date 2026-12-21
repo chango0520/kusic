@@ -50,11 +50,6 @@ class PlaybackController(
 
     private var playJob: Job? = null
     private var currentSourceId: Long = 0L
-    private var clock = ListeningClock()
-    private var reportSerial = 0L
-    private val lastReport = MutableStateFlow("本次启动后暂无上报")
-    val reportStatus = lastReport.asStateFlow()
-    private var owner: Long? = null
     private var prefetchTriggeredForTrack: Boolean = false
     private var pendingSeekTargetMs: Long? = null
     private var seekHoldUntil: Long = 0L
@@ -67,7 +62,6 @@ class PlaybackController(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            sampleListening(isPlaying && !resolving)
             _state.update { it.copy(isPlaying = isPlaying) }
         }
 
@@ -197,12 +191,10 @@ class PlaybackController(
     }
 
     private suspend fun startPlayback(track: Track, sourceId: Long = currentSourceId) {
-        sampleListening(false)
         currentSourceId = sourceId
         resolving = true
         qualityRevision++
         controller?.pause()
-        clock = ListeningClock()
         prefetchTriggeredForTrack = false
         pendingSeekTargetMs = null
 
@@ -397,11 +389,9 @@ class PlaybackController(
         mainScope.launch {
             val snapshot = _state.value
             snapshot.currentTrack ?: return@launch
-            sampleListening(false)
             if (snapshot.playMode == PlayMode.SINGLE_LOOP) {
                 val player = controller ?: return@launch
                 pendingSeekTargetMs = null
-                clock = ListeningClock()
                 player.seekTo(0L)
                 player.play()
                 _state.update { it.copy(positionMs = 0L, isPlaying = true) }
@@ -410,42 +400,6 @@ class PlaybackController(
                 playJob = mainScope.launch {
                     val next = queueManager.moveToNext(manual = false) ?: return@launch
                     startPlayback(next)
-                }
-            }
-        }
-    }
-
-    private fun sampleListening(playing: Boolean) {
-        val uid = authRepository.user.value?.userId
-        if (uid != owner) {
-            owner = uid
-            reportSerial++
-            clock = ListeningClock()
-            lastReport.value = "当前账号暂无上报"
-        }
-        val track = _state.value.currentTrack ?: return
-        val seconds = clock.sample(SystemClock.elapsedRealtime(), playing) ?: return
-        if (uid == null || !authRepository.isLoggedIn) {
-            lastReport.value = "未登录，未上报"
-            return
-        }
-        val source = currentSourceId
-        val serial = ++reportSerial
-        val at = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
-        lastReport.value = "$at · 正在上报"
-        mainScope.launch {
-            val code = try {
-                kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    if (authRepository.user.value?.userId == uid)
-                        musicRepository.scrobbleTrack(track.id, source, seconds) else null
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-              catch (_: Exception) { null }
-            if (reportSerial == serial && authRepository.user.value?.userId == uid) {
-                lastReport.value = "$at · $seconds 秒 · " + when (code) {
-                    200 -> "接口已接收（200）"
-                    null -> "未获得有效响应"
-                    else -> "接口返回 $code"
                 }
             }
         }
@@ -485,7 +439,6 @@ class PlaybackController(
         val player = controller ?: return
         val snapshot = _state.value
         if (!snapshot.isPlaying || snapshot.currentTrack == null) return
-        sampleListening(player.isPlaying && !resolving)
         val rawPosition = player.currentPosition.coerceAtLeast(0L)
         val duration = player.duration.takeIf { it > 0L } ?: snapshot.durationMs
         val now = SystemClock.elapsedRealtime()

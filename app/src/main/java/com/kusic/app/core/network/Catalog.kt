@@ -1,0 +1,89 @@
+package com.kusic.app.core.network
+
+import com.kusic.app.model.*
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
+import java.time.Instant
+import java.time.ZoneOffset
+
+private fun JsonObject.number(k: String) = (get(k) as? JsonPrimitive)?.longOrNull ?: 0L
+private fun JsonObject.text(k: String) = (get(k) as? JsonPrimitive)?.contentOrNull.orEmpty()
+internal fun JsonArray?.artists() = this.orEmpty().filterIsInstance<JsonObject>().mapNotNull {
+    val id = it.number("id")
+    val name = it.text("name")
+    if (id > 0 && name.isNotBlank()) ArtistRef(id, name) else null
+}.distinctBy { it.id }
+
+internal fun JsonObject.card(): CatalogCard? {
+    val id = number("id")
+    if (id <= 0 || text("name").isBlank()) return null
+    val refs = (get("artists") as? JsonArray).artists().ifEmpty {
+        (get("artist") as? JsonObject)?.let { JsonArray(listOf(it)).artists() }.orEmpty()
+    }
+    val year = number("publishTime").takeIf { it > 0 }?.let {
+        Instant.ofEpochMilli(it).atOffset(ZoneOffset.ofHours(8)).year.toString()
+    }.orEmpty()
+    return CatalogCard(id, text("name"), ensureHttps(text("picUrl").ifBlank { text("img1v1Url") }),
+        refs, year, text("briefDesc").ifBlank { text("description") })
+}
+
+internal fun JsonArray.tracks() = filterIsInstance<JsonObject>().mapNotNull { row ->
+    val song = row["songInfo"] as? JsonObject ?: row
+    if (song.number("id") > 0 && song.text("name").isNotBlank()) parseTrack(song) else null
+}.distinctBy { it.id }
+
+private fun JsonObject?.checked() = this?.takeIf { it.number("code") == 200L } ?: error("catalog unavailable")
+
+class Catalog(private val api: NeteaseApiClient) {
+    suspend fun search(word: String, kind: Category, offset: Int): CatalogPage = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("s", word); put("type", kind.type); put("offset", offset); put("limit", 30); put("total", true)
+        }
+        val requests = listOf<suspend () -> JsonObject?>(
+            { api.postEApi("/api/cloudsearch/pc", payload) },
+            { api.postWeApi("/weapi/cloudsearch/pc", payload) },
+            { api.postWeApi("/weapi/search/get", payload) },
+        )
+        var valid = false
+        for (fetch in requests) {
+            ensureActive()
+            val res = fetch() ?: continue
+            if (res.number("code") != 200L) continue
+            val result = res["result"] as? JsonObject ?: continue
+            valid = true
+            val rows = result[kind.field] as? JsonArray ?: continue
+            val next = (offset + rows.size).takeIf { rows.size >= 30 }
+            if (kind == Category.SONG) return@withContext CatalogPage(songs = rows.tracks(), next = next)
+            return@withContext CatalogPage(cards = rows.filterIsInstance<JsonObject>().mapNotNull { it.card() }.distinctBy { it.id }, next = next)
+        }
+        check(valid)
+        CatalogPage()
+    }
+
+    suspend fun detail(artist: Boolean, id: Long): CatalogDetail = withContext(Dispatchers.IO) {
+        val kind = if (artist) "artist" else "album"
+        val root = api.postWeApi("/weapi/v1/$kind/$id", buildJsonObject {}).checked()
+        val info = requireNotNull((root[kind] as? JsonObject)?.card()?.takeIf { it.id == id })
+        val songs = (root[if (artist) "hotSongs" else "songs"] as? JsonArray)?.tracks().orEmpty()
+        CatalogDetail(info, if (artist) songs else songs.map {
+            it.copy(albumId=id, albumName=info.name, coverUrl=it.coverUrl.ifBlank { info.image })
+        })
+    }
+
+    suspend fun collected(offset: Int): CatalogPage = withContext(Dispatchers.IO) {
+        val root = api.postWeApi("/weapi/album/sublist", buildJsonObject {
+            put("limit", 20); put("offset", offset); put("total", true)
+        }).checked()
+        val rows = requireNotNull(root["data"] as? JsonArray)
+        CatalogPage(cards = rows.filterIsInstance<JsonObject>().mapNotNull { it.card() }.distinctBy { it.id },
+            next = (offset + rows.size).takeIf { rows.isNotEmpty() && ((root["hasMore"] as? JsonPrimitive)?.booleanOrNull ?: (rows.size >= 20)) })
+    }
+
+    suspend fun heart(seed: Long, playlist: Long): List<Track> = withContext(Dispatchers.IO) {
+        val root = api.postWeApi("/weapi/playmode/intelligence/list", buildJsonObject {
+            put("songId",seed); put("playlistId",playlist); put("startMusicId",seed)
+            put("type","fromPlayOne"); put("count",3)
+        }).checked()
+        requireNotNull(root["data"] as? JsonArray).tracks()
+    }
+}
