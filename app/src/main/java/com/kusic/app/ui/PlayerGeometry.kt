@@ -19,3 +19,6 @@ internal fun lyricIndex(lines:List<LyricLine>, position:Long):Int {
     }
     return (left-1).coerceAtLeast(0)
 }
+
+/** Leave room for a line to settle before the next cue. */
+internal fun lyricDurationMs(gap: Long): Int = (gap.coerceIn(0L, 1600L) * 0.21 + 72).toInt().coerceIn(100, 400)

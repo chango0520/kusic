@@ -5,6 +5,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlayerGeometryTest {
+    @Test fun timingBoundsAndFastCues() {
+        assertEquals(100, lyricDurationMs(0))
+        assertEquals(135, lyricDurationMs(300))
+        assertTrue(lyricDurationMs(650) < lyricDurationMs(1200))
+        assertEquals(400, lyricDurationMs(Long.MAX_VALUE))
+    }
     @Test fun foldIsContinuousAndClamped() {
         assertEquals(0f,titleFold(60f,48f,150f),.001f)
         assertEquals(.5f,titleFold(60f,48f,84f),.001f)

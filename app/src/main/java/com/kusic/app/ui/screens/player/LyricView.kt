@@ -76,7 +76,8 @@ fun LyricView(
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
     var manual by remember { mutableStateOf(false) }
     var initial by remember(lyrics,showTranslation) { mutableStateOf(true) }
-    val haptic = LocalHapticFeedback.current
+    val gap = lyrics.getOrNull(activeIndex + 1)?.let { it.timeMs - lyrics[activeIndex].timeMs } ?: 1400L
+    val duration = com.kusic.app.ui.lyricDurationMs(gap)
     LaunchedEffect(isDragged) {
         if (isDragged) manual = true
         else if (manual) {
@@ -95,7 +96,7 @@ fun LyricView(
             val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
                 ?: return@LaunchedEffect
             val delta = row.offset + row.size / 2f
-            if (initial) listState.scrollBy(delta) else listState.animateScrollBy(delta, tween(340))
+            if (jump) listState.scrollBy(delta) else listState.animateScrollBy(delta, tween(duration))
             initial = false
         }
         LazyColumn(
@@ -124,16 +125,16 @@ fun LyricView(
                 val isActive = index == activeIndex
                 val textColor by animateColorAsState(
                     targetValue = if (isActive) {
-                        MaterialTheme.colorScheme.onSurface
+                        Color.White
                     } else {
-                        Color.White.copy(alpha = when (kotlin.math.abs(activeIndex-index)) { 1 -> .68f; 2 -> .48f; else -> .34f })
+                        Color.White.copy(alpha = when (kotlin.math.abs(activeIndex-index)) { 1 -> .52f; 2 -> .36f; else -> .24f })
                     },
-                    animationSpec = KusicMotion.standardTween(),
+                    animationSpec = tween(minOf(180, duration)),
                     label = "lyricColor",
                 )
                 val lineScale by animateFloatAsState(
-                    targetValue = if (isActive) 1f else .92f,
-                    animationSpec = KusicMotion.crispSpring(),
+                    targetValue = if (isActive) 1.055f else .91f,
+                    animationSpec = tween(minOf(230, duration)),
                     label = "lyricScale",
                 )
                 Column(
@@ -141,29 +142,25 @@ fun LyricView(
                         .fillMaxWidth()
                         .graphicsLayer {
                             transformOrigin = TransformOrigin(0f,.5f)
-                        scaleX = lineScale
+                            scaleX = lineScale
                             scaleY = lineScale
                         }
                         .clickable {
                             manual = false
                             onSeekTo(line.timeMs)
                         }
-                        .padding(horizontal = 26.dp, vertical = 11.dp),
+                        .padding(horizontal = 29.dp, vertical = 11.dp),
                     horizontalAlignment = Alignment.Start,
                 ) {
                     Text(
                         text = line.text,
-                        fontSize = 23.sp,
-                        lineHeight = 31.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 25.sp,
+                        lineHeight = 34.sp,
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                         color = textColor,
                         textAlign = TextAlign.Start,
                     )
-                    AnimatedVisibility(
-                        visible = showTranslation && line.translation.isNotBlank(),
-                        enter = fadeIn(animationSpec = tween(KusicMotion.FAST_MS)),
-                        exit = fadeOut(animationSpec = tween(KusicMotion.FAST_MS)),
-                    ) {
+                    if (showTranslation && line.translation.isNotBlank()) {
                         Text(
                             text = line.translation,
                             fontSize = 15.sp,

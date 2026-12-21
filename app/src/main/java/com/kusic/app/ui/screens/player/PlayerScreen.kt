@@ -415,8 +415,13 @@ private fun PlayerLyricsContent(
     stateFlow: kotlinx.coroutines.flow.StateFlow<PlayerUiState>,
     onSeekTo: (Long) -> Unit,
 ) {
-    val uiState by stateFlow.collectAsStateWithLifecycle()
-    val playback = uiState.playback
+    val playback by remember(stateFlow) {
+        stateFlow.map { it.playback }.distinctUntilChanged { old, new ->
+            old.currentTrack?.id == new.currentTrack?.id && old.lyrics === new.lyrics &&
+                old.loadingLyrics == new.loadingLyrics && old.showTranslation == new.showTranslation &&
+                com.kusic.app.ui.lyricIndex(old.lyrics, old.positionMs) == com.kusic.app.ui.lyricIndex(new.lyrics, new.positionMs)
+        }
+    }.collectAsStateWithLifecycle(stateFlow.value.playback)
     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
         if (playback.loadingLyrics) Text("正在载入歌词…")
         else key(playback.currentTrack?.id) {
