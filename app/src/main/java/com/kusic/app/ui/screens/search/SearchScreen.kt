@@ -41,8 +41,8 @@ import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -191,7 +191,8 @@ fun SearchScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 state.history.forEach { keyword ->
-                                    SuggestionChip(
+                                    InputChip(
+                                        selected = false,
                                         onClick = { viewModel.search(keyword) },
                                         label = { Text(keyword, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                         trailingIcon = {
@@ -200,7 +201,7 @@ fun SearchScreen(
                                             }
                                         },
                                         shape = KusicShapes.extraLarge,
-                                        colors = SuggestionChipDefaults.suggestionChipColors(
+                                        colors = InputChipDefaults.inputChipColors(
                                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                             labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                         ),
