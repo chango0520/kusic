@@ -74,6 +74,7 @@ private enum class SearchContentState {
 fun SearchScreen(
     viewModel: SearchViewModel = viewModel(),
     onBack: () -> Unit = {},
+    onOpenPlayer: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -283,7 +284,7 @@ fun SearchScreen(
                                 isCurrent = state.currentTrackId == track.id,
                                 isPlaying = state.currentTrackId == track.id && state.isPlaying,
                                 liked = track.id in state.likedSongIds,
-                                onClick = { viewModel.playTrack(track) },
+                                onClick = { viewModel.playTrack(track); onOpenPlayer() },
                                 onToggleLike = { viewModel.toggleLike(track) },
                                 modifier = Modifier.animateItem(),
                             )

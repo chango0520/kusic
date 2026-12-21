@@ -39,11 +39,29 @@ class PlaylistDetailViewModel(application: Application) : AndroidViewModel(appli
     private val _state = MutableStateFlow(PlaylistDetailUiState())
     val state: StateFlow<PlaylistDetailUiState> = _state.asStateFlow()
 
+    private var favoriteList = false
+    private var original = emptyList<Track>()
+    private val undoEvents = kotlinx.coroutines.flow.MutableSharedFlow<Long>(extraBufferCapacity = 1)
+    val undo: kotlinx.coroutines.flow.SharedFlow<Long> = undoEvents
+
+    private fun visibleTracks() = if (!favoriteList) original else {
+        val hidden = container.favorites.hidden.value
+        if (hidden.isEmpty()) original else original.filterNot { it.id in hidden }
+    }
+
     private var playlistId: Long = 0L
     private var filterJob: Job? = null
     private var loadJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            container.favorites.hidden.collect {
+                if (favoriteList) {
+                    val rows = visibleTracks()
+                    _state.update { it.copy(tracks = rows, displayedTracks = filterTracks(rows, it.query)) }
+                }
+            }
+        }
         viewModelScope.launch {
             container.favorites.ids.collect { ids -> _state.update { it.copy(likedSongIds = ids) } }
         }
@@ -73,7 +91,9 @@ class PlaylistDetailViewModel(application: Application) : AndroidViewModel(appli
             val cache = musicRepository.loadStartupCache()
             val meta = (cache.userPlaylists + cache.discoverPlaylists)
                 .firstOrNull { it.id == id }
-            val cachedTracks = musicRepository.loadCachedPlaylistTracks(id)
+            favoriteList = meta?.favorites == true
+            original = musicRepository.loadCachedPlaylistTracks(id)
+            val cachedTracks = visibleTracks()
             _state.update {
                 it.copy(
                     name = if (meta?.favorites == true) "我喜欢的音乐" else meta?.name?.takeIf { n -> n.isNotBlank() } ?: name,
@@ -84,8 +104,14 @@ class PlaylistDetailViewModel(application: Application) : AndroidViewModel(appli
                     displayedTracks = filterTracks(cachedTracks, it.query),
                 )
             }
-            val freshTracks = musicRepository.refreshPlaylistTracks(id)
-            if (freshTracks.isNotEmpty()) {
+            val fresh = musicRepository.refreshPlaylistTracks(id)
+            if (fresh.isNotEmpty()) {
+                val retained = if (favoriteList) original.withIndex().filter { it.value.id in container.favorites.hidden.value }
+                    else emptyList()
+                original = if (retained.isEmpty()) fresh else fresh.toMutableList().apply {
+                    for ((pos, t) in retained) if (none { it.id == t.id }) add(pos.coerceAtMost(size), t)
+                }
+                val freshTracks = visibleTracks()
                 _state.update {
                     it.copy(
                         tracks = freshTracks,
@@ -122,7 +148,7 @@ class PlaylistDetailViewModel(application: Application) : AndroidViewModel(appli
 
     fun playTrack(track: Track) {
         val tracks = _state.value.tracks.ifEmpty { listOf(track) }
-        playbackController.playTrack(track, tracks, playlistId)
+        playbackController.playFromRow(track, tracks, playlistId)
     }
 
     fun playAll() {
@@ -131,9 +157,20 @@ class PlaylistDetailViewModel(application: Application) : AndroidViewModel(appli
         playbackController.playTrack(first, tracks, playlistId)
     }
 
+    fun restore(id: Long) {
+        if (favoriteList && id in container.favorites.hidden.value && id !in container.favorites.ids.value) {
+            container.favorites.toggle(id) { msg -> _state.update { it.copy(errorMessage = msg) } }
+        }
+    }
+
     fun toggleLike(track: Track) {
+        val removing = favoriteList && track.id in container.favorites.ids.value
         container.favorites.toggle(track.id) { reason ->
             _state.update { it.copy(errorMessage = reason) }
+        }
+        if (removing) viewModelScope.launch {
+            delay(200)
+            if (track.id in container.favorites.hidden.value) undoEvents.emit(track.id)
         }
     }
 

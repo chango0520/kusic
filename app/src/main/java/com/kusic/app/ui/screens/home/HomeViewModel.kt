@@ -26,6 +26,7 @@ data class HomeUiState(
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val container = (application as KusicApp).container
+    val favoriteCount = container.favorites.total
     private val authRepository = container.authRepository
     private val musicRepository = container.musicRepository
 

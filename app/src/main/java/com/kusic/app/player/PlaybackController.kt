@@ -140,6 +140,16 @@ class PlaybackController(
         }
     }
 
+    // A row tap on the active song must not replace its queue or seek to zero.
+    fun playFromRow(track: Track, tracks: List<Track>, sourceId: Long) {
+        val current = _state.value
+        if (current.currentTrack?.id != track.id) {
+            playTrack(track, tracks, sourceId)
+        } else if (!current.isPlaying && !current.pendingPlay) {
+            togglePlayPause()
+        }
+    }
+
     fun playTrack(track: Track, queue: List<Track> = emptyList(), sourceId: Long = 0L) {
         playJob?.cancel()
         playJob = mainScope.launch {

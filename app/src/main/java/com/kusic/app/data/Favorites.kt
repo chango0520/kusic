@@ -10,6 +10,11 @@ class Favorites(private val auth: AuthRepository, private val music: MusicReposi
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutable = MutableStateFlow(emptySet<Long>())
     val ids = mutable.asStateFlow()
+    // Only explicit removals hide playlist rows. A failed or partial sync never empties a list.
+    private val removals = MutableStateFlow(emptySet<Long>())
+    val hidden = removals.asStateFlow()
+    private val count = MutableStateFlow<Int?>(null)
+    val total = count.asStateFlow()
     private val saving = Mutex()
     private var owner: Long? = null
     private var revision = 0L
@@ -18,7 +23,9 @@ class Favorites(private val auth: AuthRepository, private val music: MusicReposi
 
     fun bind(uid: Long?, initial: Set<Long>) {
         if (owner == uid) return
-        pending.values.forEach { it.cancel() }
+        removals.value = emptySet()
+        count.value = null
+        pending.values.toList().forEach { it.cancel() }
         pending.clear()
         owner = uid
         revision++
@@ -30,6 +37,8 @@ class Favorites(private val auth: AuthRepository, private val music: MusicReposi
         val version = revision
         val fresh = music.getLikedSongIds(uid)
         if (owner == uid && revision == version && pending.isEmpty() && fresh.isNotEmpty()) {
+            removals.value = removals.value - fresh
+            count.value = fresh.size
             confirmed = fresh
             mutable.value = fresh
         }
@@ -42,6 +51,12 @@ class Favorites(private val auth: AuthRepository, private val music: MusicReposi
         bind(uid, emptySet())
         revision++
         mutable.value = if (id in mutable.value) mutable.value - id else mutable.value + id
+        count.value = mutable.value.size
+        if (id in mutable.value) removals.value = removals.value - id
+        else scope.launch {
+            delay(180)
+            if (owner == uid && id !in mutable.value) removals.value = removals.value + id
+        }
         if (id in pending) return
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -52,6 +67,8 @@ class Favorites(private val auth: AuthRepository, private val music: MusicReposi
                     if (uid != auth.user.value?.userId) return@launch
                     if (!ok) {
                         mutable.value = if (id in confirmed) mutable.value + id else mutable.value - id
+                        count.value = mutable.value.size
+                        removals.value = if (id in confirmed) removals.value - id else removals.value + id
                         error("操作失败，已恢复")
                         break
                     }

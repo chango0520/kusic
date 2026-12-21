@@ -96,7 +96,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     fun removeHistory(word: String) = history.remove(word)
 
     fun playTrack(track: Track) {
-        playbackController.playTrack(track, _state.value.results, 0L)
+        playbackController.playFromRow(track, _state.value.results, 0L)
     }
 
     fun toggleLike(track: Track) {

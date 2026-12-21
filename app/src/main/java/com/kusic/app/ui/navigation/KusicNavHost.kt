@@ -55,6 +55,8 @@ fun KusicNavHost(container: AppContainer) {
         playbackStateFlow.map { it.currentTrack }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = playbackStateFlow.value.currentTrack)
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val openPlayer = { focus.clearFocus(); expanded = true }
     val showMiniPlayer = currentTrack != null &&
         currentRoute != "player" &&
         currentRoute != "login"
@@ -67,7 +69,7 @@ fun KusicNavHost(container: AppContainer) {
         NavHost(
             navController = navController,
             startDestination = "home",
-            modifier = Modifier.fillMaxSize().then(if(expanded) Modifier.clearAndSetSemantics {} else Modifier),
+            modifier = Modifier.fillMaxSize().then(if(expanded && showMiniPlayer) Modifier.clearAndSetSemantics {} else Modifier),
             enterTransition = {
                 slideInHorizontally(
                     animationSpec = tween(KusicMotion.MEDIUM_MS),
@@ -113,13 +115,14 @@ fun KusicNavHost(container: AppContainer) {
                 val playlistId = entry.arguments?.getLong("id") ?: 0L
                 val playlistName = entry.arguments?.getString("name").orEmpty()
                 PlaylistDetailScreen(
+                    onOpenPlayer = openPlayer,
                     playlistId = playlistId,
                     playlistName = playlistName,
                     onBack = { navController.popBackStack() },
                 )
             }
             composable("search") {
-                SearchScreen(onBack = { navController.popBackStack() })
+                SearchScreen(onOpenPlayer = openPlayer, onBack = { navController.popBackStack() })
             }
             composable("login") {
                 LoginScreen(

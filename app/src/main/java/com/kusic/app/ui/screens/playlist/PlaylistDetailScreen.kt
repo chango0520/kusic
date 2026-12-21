@@ -1,4 +1,5 @@
 package com.kusic.app.ui.screens.playlist
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.heightIn
@@ -85,6 +86,7 @@ fun PlaylistDetailScreen(
     playlistName: String,
     viewModel: PlaylistDetailViewModel = viewModel(),
     onBack: () -> Unit = {},
+    onOpenPlayer: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(playlistId) { viewModel.load(playlistId, playlistName) }
@@ -106,6 +108,15 @@ fun PlaylistDetailScreen(
     BackHandler(enabled = filtering) { exitFilter() }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel) {
+        viewModel.undo.collectLatest { id ->
+            val result = snackbarHostState.showSnackbar(
+                message = "已从我喜欢的音乐移除", actionLabel = "撤销",
+                duration = androidx.compose.material3.SnackbarDuration.Short,
+            )
+            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) viewModel.restore(id)
+        }
+    }
     LaunchedEffect(state.errorMessage) {
         state.errorMessage?.let { message -> snackbarHostState.showSnackbar(message) }
     }
@@ -132,7 +143,7 @@ fun PlaylistDetailScreen(
                     state = state,
                     filtering = filtering,
                     onFilter = { filtering = true },
-                    onPlayAll = viewModel::playAll,
+                    onPlayAll = { viewModel.playAll(); onOpenPlayer() },
                     onQueryChange = viewModel::onQueryChange,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -181,7 +192,7 @@ fun PlaylistDetailScreen(
                         isCurrent = state.currentTrackId == track.id,
                         isPlaying = state.currentTrackId == track.id && state.isPlaying,
                         liked = track.id in state.likedSongIds,
-                        onClick = { viewModel.playTrack(track) },
+                        onClick = { viewModel.playTrack(track); onOpenPlayer() },
                         onToggleLike = { viewModel.toggleLike(track) },
                         modifier = Modifier.animateItem(),
                     )

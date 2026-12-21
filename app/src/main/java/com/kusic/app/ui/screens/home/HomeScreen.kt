@@ -127,7 +127,8 @@ fun HomeScreen(
                         Column(Modifier.align(Alignment.CenterStart).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("我的音乐", color = Color(0xFFC6CBEA), style = MaterialTheme.typography.labelSmall)
                             Text("我喜欢的音乐", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                            Text("${favorite.trackCount} 首歌曲  ›", color = Color.White)
+                            val count by viewModel.favoriteCount.collectAsStateWithLifecycle()
+                            Text("${count ?: favorite.trackCount} 首歌曲  ›", color = Color.White)
                         }
                     }
                 }
