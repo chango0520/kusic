@@ -1,4 +1,8 @@
 package com.kusic.app.ui.screens.settings
+import com.kusic.app.data.visitKusic
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Refresh
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -46,6 +50,33 @@ fun SettingsScreen(container: AppContainer, home: HomeViewModel, back: () -> Uni
                     }
                     if (logged) TextButton(onClick={confirm=true}) { Text("退出登录",color=colors.error) }
                     else TextButton(onClick=login) { Text("登录") }
+                }
+            }
+            val context = LocalContext.current
+            val update by container.updates.ui.collectAsStateWithLifecycle()
+            Text("关于 Kusic",style=MaterialTheme.typography.titleMedium)
+            Surface(shape=RoundedCornerShape(20.dp), color=colors.surfaceContainer) {
+                Column {
+                    Surface(onClick={context.visitKusic()},color=colors.surfaceContainer) {
+                        Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("GitHub 仓库",style=MaterialTheme.typography.bodyLarge)
+                                Text("chango0520/kusic",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                            }
+                            Icon(Icons.Rounded.OpenInNew,null)
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal=18.dp),color=colors.outlineVariant)
+                    Surface(onClick={container.updates.checkLatest(manual=true)}, enabled=!update.checking,color=colors.surfaceContainer) {
+                        Row(Modifier.fillMaxWidth().padding(18.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(if(update.checking) "正在检查…" else "检查更新",style=MaterialTheme.typography.bodyLarge)
+                                Text(update.message ?: "启动时检查 GitHub 正式版",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                            }
+                            if(update.checking) CircularProgressIndicator(Modifier.size(22.dp),strokeWidth=2.dp)
+                            else Icon(Icons.Rounded.Refresh,null)
+                        }
+                    }
                 }
             }
             Text("Kusic  ·  ${com.kusic.app.BuildConfig.VERSION_NAME}",modifier=Modifier.align(Alignment.CenterHorizontally),style=MaterialTheme.typography.labelSmall,color=colors.onSurfaceVariant)

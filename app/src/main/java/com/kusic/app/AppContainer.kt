@@ -16,6 +16,7 @@ class AppContainer(context: Context) {
 
     private val appContext = context.applicationContext
 
+    val updates = com.kusic.app.data.ReleaseUpdates(appContext)
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val localStorage: LocalStorage = LocalStorage(appContext)
     val searchHistory by lazy { com.kusic.app.data.SearchHistory(localStorage) }
