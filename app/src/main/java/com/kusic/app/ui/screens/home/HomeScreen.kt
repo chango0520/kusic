@@ -225,7 +225,6 @@ fun HomeScreen(
 @Composable
 private fun HomeHeader(
     user: UserProfile?,
-    onOpenAlbum: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
