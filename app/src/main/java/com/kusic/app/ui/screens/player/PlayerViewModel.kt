@@ -79,6 +79,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _state.update { it.copy(message = null) }
     }
 
+    fun clearError() = playbackController.clearError()
+
     fun toggleLike() {
         val track = _state.value.playback.currentTrack ?: return
         container.favorites.toggle(track.id) { reason ->

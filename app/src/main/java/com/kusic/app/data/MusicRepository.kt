@@ -2,6 +2,7 @@ package com.kusic.app.data
 
 import com.kusic.app.core.network.NeteaseApiClient
 import com.kusic.app.core.network.ResolvedSongUrl
+import com.kusic.app.core.network.SongUrlResult
 import com.kusic.app.core.storage.LocalStorage
 import com.kusic.app.model.AudioQuality
 import com.kusic.app.model.LyricLine
@@ -49,4 +50,7 @@ class MusicRepository(
 
     suspend fun resolveSongUrl(songId: Long, quality: AudioQuality): ResolvedSongUrl? =
         api.getSongUrl(songId, quality)
+
+    suspend fun resolveSongUrlDetailed(songId: Long, quality: AudioQuality): SongUrlResult =
+        api.getSongUrlDetailed(songId, quality)
 }

@@ -20,3 +20,11 @@ data class CatalogCard(
 
 data class CatalogDetail(val card: CatalogCard, val tracks: List<Track>)
 data class CatalogPage(val songs: List<Track> = emptyList(), val cards: List<CatalogCard> = emptyList(), val next: Int? = null)
+data class SearchSuggestion(
+    val keywords: List<String> = emptyList(),
+    val artists: List<CatalogCard> = emptyList(),
+    val albums: List<CatalogCard> = emptyList(),
+    val songs: List<Track> = emptyList(),
+) {
+    val isEmpty: Boolean get() = keywords.isEmpty() && artists.isEmpty() && albums.isEmpty() && songs.isEmpty()
+}

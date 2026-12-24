@@ -122,6 +122,7 @@ fun KusicNavHost(container: AppContainer, openFromSession: Boolean, consumeSessi
                 HomeScreen(
                     onOpenPlayer = openPlayer,
                     onOpenAlbum = openAlbum,
+                    onOpenDaily = { navController.navigate("daily") { launchSingleTop = true } },
                     onOpenSettings = { navController.navigate("settings") },
                     onOpenSearch = { navController.navigate("search") },
                     onOpenPlaylist = { playlist ->
@@ -152,13 +153,24 @@ fun KusicNavHost(container: AppContainer, openFromSession: Boolean, consumeSessi
             composable("search") {
                 SearchScreen(openArtist = openArtist, openAlbum = openAlbum, onOpenPlayer = openPlayer, onBack = { navController.popBackStack() })
             }
+            composable(
+                route = "daily",
+                enterTransition = { slideInHorizontally(tween(330)) { it } },
+                popExitTransition = { slideOutHorizontally(tween(280)) { it } },
+            ) {
+                com.kusic.app.ui.screens.daily.DailyRecommendScreen(
+                    container = container,
+                    onBack = { navController.popBackStack() },
+                    onOpenPlayer = openPlayer,
+                )
+            }
             listOf("artist", "album").forEach { kind ->
                 composable("$kind/{id}", arguments=listOf(navArgument("id") { type=NavType.LongType }),
                     enterTransition={ slideInHorizontally(tween(330)) { it } },
                     popExitTransition={ slideOutHorizontally(tween(280)) { it } },
                 ) { entry ->
                     com.kusic.app.ui.screens.catalog.CatalogScreen(container, kind == "artist",
-                        entry.arguments?.getLong("id") ?: 0L, { navController.popBackStack() }, openPlayer, openArtist)
+                        entry.arguments?.getLong("id") ?: 0L, { navController.popBackStack() }, openPlayer, openArtist, openAlbum)
                 }
             }
             composable("settings",

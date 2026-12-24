@@ -47,6 +47,7 @@ fun QueueBottomSheet(
     onCyclePlayMode: () -> Unit,
     tone: Color,
     heart: Boolean,
+    fm: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     val (sheetColor, accent) = albumSheetColors(tone)
@@ -88,12 +89,16 @@ fun QueueBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (heart) "心动 · ${queue.size} 首" else "播放队列 · ${queue.size} 首",
+                    text = when {
+                        heart -> "心动 · ${queue.size} 首"
+                        fm -> "私人 FM · ${queue.size} 首"
+                        else -> "播放队列 · ${queue.size} 首"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { if (heart) dismissAnimated(); onCyclePlayMode() }) {
-                    Text(if (heart) "退出心动" else playMode.label, color = accent)
+                TextButton(onClick = { if (heart || fm) dismissAnimated(); onCyclePlayMode() }) {
+                    Text(when { heart -> "退出心动"; fm -> "退出 FM"; else -> playMode.label }, color = accent)
                 }
             }
             LazyColumn(

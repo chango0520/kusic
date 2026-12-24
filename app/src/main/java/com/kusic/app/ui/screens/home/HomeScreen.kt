@@ -35,9 +35,11 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +74,8 @@ import com.kusic.app.ui.components.PlaylistCard
 import com.kusic.app.ui.components.PlaylistCardSkeleton
 import com.kusic.app.ui.components.PlaylistRowSkeleton
 import com.kusic.app.ui.theme.KusicShapes
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +83,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
     onOpenPlayer: () -> Unit,
     onOpenAlbum: (Long) -> Unit,
+    onOpenDaily: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenPlaylist: (Playlist) -> Unit = {},
@@ -85,6 +91,8 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val recent by viewModel.recent.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val today = remember { LocalDate.now() }
     var confirmClear by remember { mutableStateOf(false) }
     if (confirmClear) AlertDialog(onDismissRequest={confirmClear=false},title={Text("清空最近播放？")},
         text={Text("只清空本机当前账号的记录，不影响收藏和播放队列。")},
@@ -94,7 +102,10 @@ fun HomeScreen(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.errorMessage) {
-        state.errorMessage?.let { message -> snackbarHostState.showSnackbar(message) }
+        state.errorMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.clearError()
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -126,6 +137,128 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
                     )
+                }
+                item(key = "discover_quick") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(84.dp)
+                                .clip(KusicShapes.large)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF232B52), Color(0xFF3E478A))
+                                    )
+                                )
+                                .clickable(onClick = onOpenDaily)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color.White.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = today.dayOfMonth.toString().padStart(2, '0'),
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                    )
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "每日推荐",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "今日精选",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.76f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(84.dp)
+                                .clip(KusicShapes.large)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF1A343E), Color(0xFF2D5968))
+                                    )
+                                )
+                                .clickable(enabled = !state.fmLoading) {
+                                    scope.launch {
+                                        if (viewModel.startFm()) onOpenPlayer()
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color.White.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (state.fmLoading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color.White,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Radio,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                        )
+                                    }
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "私人 FM",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (state.fmLoading) "正在开启…" else "无限漫游",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.76f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 val favorite = state.myPlaylists.firstOrNull { it.favorites }
                 if (favorite != null || state.albums.isNotEmpty() || state.albumsFailed) {

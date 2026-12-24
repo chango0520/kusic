@@ -2,6 +2,7 @@ package com.kusic.app.core.storage
 
 import android.content.Context
 import com.kusic.app.model.AppSettings
+import com.kusic.app.model.HeartMemory
 import com.kusic.app.model.StartupCache
 import com.kusic.app.model.Track
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,14 @@ class LocalStorage(context: Context) {
 
     suspend fun saveRecent(uid: Long, tracks: List<Track>) = withContext(Dispatchers.IO) {
         writeJson(File(rootDir, "recent_$uid.json"), tracks)
+    }
+
+    suspend fun loadHeartMemory(uid: Long): HeartMemory = withContext(Dispatchers.IO) {
+        readJson(File(rootDir, "heart_memory_$uid.json"), HeartMemory())
+    }
+
+    suspend fun saveHeartMemory(uid: Long, memory: HeartMemory) = withContext(Dispatchers.IO) {
+        writeJson(File(rootDir, "heart_memory_$uid.json"), memory)
     }
 
     suspend fun loadHistory(): List<String> = withContext(Dispatchers.IO) {

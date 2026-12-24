@@ -62,6 +62,16 @@ class QueueManager(private val random: Random = Random.Default) {
         return originalQueue.getOrNull(playOrder[nextOrderIndex])
     }
 
+    fun peekUpcoming(manual: Boolean, maxCount: Int): List<Track> {
+        if (playOrder.isEmpty() || maxCount <= 0) return emptyList()
+        if (!manual && mode == PlayMode.SINGLE_LOOP) return listOfNotNull(currentTrack())
+        val limit = minOf(maxCount, playOrder.size - 1)
+        if (limit <= 0) return emptyList()
+        return (1..limit).mapNotNull { offset ->
+            originalQueue.getOrNull(playOrder[(orderCursor + offset) % playOrder.size])
+        }
+    }
+
     fun moveToNext(manual: Boolean): Track? {
         if (playOrder.isEmpty()) return null
         if (!manual && mode == PlayMode.SINGLE_LOOP) return currentTrack()

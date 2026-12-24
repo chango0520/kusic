@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
@@ -159,6 +160,7 @@ fun PlayerScreen(
     val chrome by chromeFlow.collectAsStateWithLifecycle(initialValue = initialChrome)
     val track = chrome.track
     val heart by remember(stateFlow) { stateFlow.map { it.playback.heartMode }.distinctUntilChanged() }.collectAsStateWithLifecycle(stateFlow.value.playback.heartMode)
+    val fm by remember(stateFlow) { stateFlow.map { it.playback.fmMode }.distinctUntilChanged() }.collectAsStateWithLifecycle(stateFlow.value.playback.fmMode)
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -175,6 +177,7 @@ fun PlayerScreen(
     LaunchedEffect(chrome.errorMessage) {
         chrome.errorMessage?.let { message ->
             snackbarHostState.showSnackbar(message)
+            viewModel.clearError()
         }
     }
 
@@ -216,7 +219,7 @@ fun PlayerScreen(
                 if (showLyrics) Column(Modifier.align(Alignment.CenterStart).padding(start=108.dp,end=82.dp)) {
                     Text(track?.name.orEmpty(),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.SemiBold)
                     Text(track?.artists.orEmpty(),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp,color=Color.White.copy(alpha=.72f))
-                } else Text(if (heart) "心动模式" else "正在播放",modifier=Modifier.align(Alignment.Center),fontSize=13.sp)
+                } else Text(when { heart -> "心动模式"; fm -> "私人 FM"; else -> "正在播放" },modifier=Modifier.align(Alignment.Center),fontSize=13.sp)
                 val badge = (chrome.actualQuality ?: chrome.targetQuality).badgeText
                 Surface(
                     modifier = Modifier
@@ -330,8 +333,10 @@ fun PlayerScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = viewModel::cyclePlayMode) {
-                    if (heart) Icon(Icons.Rounded.Favorite,"退出心动模式",tint=Color(0xFFFFADB9))
-                    else AnimatedContent(
+                    when {
+                        heart -> Icon(Icons.Rounded.Favorite,"退出心动模式",tint=Color(0xFFFFADB9))
+                        fm -> Icon(Icons.Rounded.Radio,"退出私人 FM",tint=Color(0xFF8BE0E8))
+                        else -> AnimatedContent(
                         targetState = chrome.playMode,
                         transitionSpec = {
                             (
@@ -352,6 +357,7 @@ fun PlayerScreen(
                             },
                             contentDescription = mode.label, tint = Color.White,
                         )
+                    }
                     }
                 }
                 IconButton(onClick = viewModel::playPrevious) {
@@ -423,6 +429,7 @@ fun PlayerScreen(
         QueueBottomSheet(
             queue = queue,
             heart = heart,
+            fm = fm,
             tone = glowColor,
             currentTrackId = track?.id,
             playMode = chrome.playMode,

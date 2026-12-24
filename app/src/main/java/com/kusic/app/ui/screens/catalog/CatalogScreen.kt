@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -16,6 +17,7 @@ import com.kusic.app.AppContainer
 import com.kusic.app.model.*
 import com.kusic.app.ui.components.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun AlbumTile(card: CatalogCard, modifier: Modifier, open: (Long) -> Unit) {
@@ -39,7 +41,7 @@ fun ArtistRow(card: CatalogCard, open: (Long) -> Unit) {
 
 @Composable
 fun CatalogScreen(container: AppContainer, artist: Boolean, id: Long, back: () -> Unit,
-                  openPlayer: () -> Unit, openArtist: (Long) -> Unit) {
+                  openPlayer: () -> Unit, openArtist: (Long) -> Unit, openAlbum: (Long) -> Unit) {
     val controller = container.playbackController
     val likes by container.favorites.ids.collectAsStateWithLifecycle()
     val playing by remember(controller) { controller.state.map { it.currentTrack?.id to it.isPlaying }.distinctUntilChanged() }
@@ -47,6 +49,13 @@ fun CatalogScreen(container: AppContainer, artist: Boolean, id: Long, back: () -
     var data by remember(id,artist) { mutableStateOf<CatalogDetail?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable(id, artist) { mutableIntStateOf(0) }
+    var albums by remember(id, artist) { mutableStateOf<List<CatalogCard>>(emptyList()) }
+    var nextAlbum by remember(id, artist) { mutableStateOf<Int?>(null) }
+    var albumsLoading by remember(id, artist) { mutableStateOf(false) }
+    var albumsLoaded by remember(id, artist) { mutableStateOf(false) }
+    var albumsFailed by remember(id, artist) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
     val snacks = remember { SnackbarHostState() }
     LaunchedEffect(message) { message?.let { snacks.showSnackbar(it); message=null } }
@@ -56,6 +65,31 @@ fun CatalogScreen(container: AppContainer, artist: Boolean, id: Long, back: () -
         try { data = container.catalog.detail(artist,id) }
         catch (e:kotlinx.coroutines.CancellationException) { throw e }
         catch (_:Exception) { failed=true }
+    }
+    fun loadAlbums(reset: Boolean) {
+        if (!artist || albumsLoading) return
+        val offset = if (reset) 0 else nextAlbum ?: return
+        scope.launch {
+            albumsLoading = true
+            albumsFailed = false
+            try {
+                val page = container.catalog.artistAlbums(id, offset)
+                val prev = if (reset) emptyList() else albums
+                val merged = (prev + page.cards).distinctBy { it.id }
+                albums = merged
+                nextAlbum = page.next?.takeIf { merged.size > prev.size }
+                albumsLoaded = true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                albumsFailed = true
+            } finally {
+                albumsLoading = false
+            }
+        }
+    }
+    LaunchedEffect(id, artist, tab) {
+        if (artist && tab == 1 && !albumsLoaded && !albumsLoading) loadAlbums(true)
     }
     val colors = MaterialTheme.colorScheme
     val detail = data
@@ -100,21 +134,77 @@ fun CatalogScreen(container: AppContainer, artist: Boolean, id: Long, back: () -
                             }
                         }
                     }
-                    item("play") {
-                        Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.SpaceBetween) {
-                            Text(if(artist) "热门歌曲 · ${tracks.size}" else "曲目 · ${tracks.size}",style=MaterialTheme.typography.titleMedium)
-                            Button(enabled=tracks.isNotEmpty(),onClick={ controller.playTrack(tracks.first(),tracks,0L); openPlayer() }) {
-                                Icon(Icons.Rounded.PlayArrow,null); Text("播放全部")
+                    if (artist) {
+                        item("tabs") {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("热门歌曲") })
+                                FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("专辑") })
                             }
                         }
                     }
-                    if (tracks.isEmpty()) item { Text("暂无歌曲",Modifier.padding(24.dp)) }
-                    itemsIndexed(tracks,key={_,song->song.id}) { i, song ->
-                        TrackRow(track=song, isCurrent=playing.first==song.id, isPlaying=playing.second,
-                            liked=song.id in likes, number=if(artist) null else i+1,
-                            onClick={controller.playFromRow(song,tracks,0L); openPlayer()},
-                            onToggleLike={container.favorites.toggle(song.id) { message=it }})
+                    if (!artist || tab == 0) {
+                        item("play") {
+                            Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,
+                                horizontalArrangement=Arrangement.SpaceBetween) {
+                                Text(if(artist) "热门歌曲 · ${tracks.size}" else "曲目 · ${tracks.size}",style=MaterialTheme.typography.titleMedium)
+                                Button(enabled=tracks.isNotEmpty(),onClick={ controller.playTrack(tracks.first(),tracks,0L); openPlayer() }) {
+                                    Icon(Icons.Rounded.PlayArrow,null); Text("播放全部")
+                                }
+                            }
+                        }
+                        if (tracks.isEmpty()) item { Text("暂无歌曲",Modifier.padding(24.dp)) }
+                        itemsIndexed(tracks,key={_,song->song.id}) { i, song ->
+                            TrackRow(track=song, isCurrent=playing.first==song.id, isPlaying=playing.second,
+                                liked=song.id in likes, number=if(artist) null else i+1,
+                                onClick={controller.playFromRow(song,tracks,0L); openPlayer()},
+                                onToggleLike={container.favorites.toggle(song.id) { message=it }})
+                        }
+                    } else {
+                        when {
+                            albumsLoading && albums.isEmpty() -> item("albums_loading") {
+                                Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+                            albumsFailed && albums.isEmpty() -> item("albums_retry") {
+                                Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                                    TextButton(onClick = { loadAlbums(true) }) { Text("加载失败，点击重试") }
+                                }
+                            }
+                            albums.isEmpty() -> item("albums_empty") {
+                                Text("暂无专辑", Modifier.padding(24.dp), color = colors.onSurfaceVariant)
+                            }
+                            else -> {
+                                items((albums.size + 1) / 2, key = { row -> "album_row:${albums[row * 2].id}" }) { row ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    ) {
+                                        AlbumTile(albums[row * 2], Modifier.weight(1f), openAlbum)
+                                        val right = albums.getOrNull(row * 2 + 1)
+                                        if (right == null) Spacer(Modifier.weight(1f)) else AlbumTile(right, Modifier.weight(1f), openAlbum)
+                                    }
+                                }
+                                if (nextAlbum != null || albumsFailed) item("albums_more") {
+                                    TextButton(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        enabled = !albumsLoading,
+                                        onClick = { loadAlbums(false) },
+                                    ) {
+                                        Text(
+                                            when {
+                                                albumsLoading -> "加载中…"
+                                                albumsFailed -> "重试"
+                                                else -> "加载更多"
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

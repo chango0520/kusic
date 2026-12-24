@@ -157,10 +157,9 @@ class PlaylistDetailViewModel(application: Application) : AndroidViewModel(appli
     suspend fun startHeart(): Boolean {
         val ui = _state.value
         if (!favoriteList || ui.heartLoading || ui.tracks.isEmpty()) return false
-        val seed = ui.tracks.firstOrNull { it.id == ui.currentTrackId } ?: ui.tracks.first()
         _state.update { it.copy(heartLoading=true,errorMessage=null) }
         try {
-            val ok = playbackController.startHeart(seed.id,playlistId)
+            val ok = playbackController.startHeart(ui.tracks, playlistId)
             if (!ok) _state.update { it.copy(errorMessage="心动推荐暂不可用，原队列未变") }
             return ok
         } finally { _state.update { it.copy(heartLoading=false) } }

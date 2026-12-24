@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.kusic.app.KusicApp
 import com.kusic.app.model.*
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,7 @@ data class SearchUiState(
     val page: CatalogPage = CatalogPage(),
     val loadingMore: Boolean = false,
     val history: List<String> = emptyList(),
+    val suggestion: SearchSuggestion = SearchSuggestion(),
     val isSearching: Boolean = false,
     val hasSearched: Boolean = false,
     val likedSongIds: Set<Long> = emptySet(),
@@ -41,6 +43,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
     private var searchJob: Job? = null
+    private var suggestJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -61,17 +64,44 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
     fun onQueryChange(query: String) {
         searchJob?.cancel()
+        suggestJob?.cancel()
         pages.clear()
-        _state.update { it.copy(query=query, isSearching=false, hasSearched=false, loadingMore=false,
-            page=CatalogPage(), errorMessage=null) }
+        val trimmed = query.trim()
+        _state.update {
+            it.copy(
+                query = query,
+                isSearching = false,
+                hasSearched = false,
+                loadingMore = false,
+                page = CatalogPage(),
+                suggestion = if (trimmed.isEmpty()) SearchSuggestion() else it.suggestion,
+                errorMessage = null,
+            )
+        }
+        if (trimmed.isEmpty()) return
+        suggestJob = viewModelScope.launch {
+            delay(220)
+            val fresh = try {
+                container.catalog.suggest(trimmed)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            ensureActive()
+            if (state.value.query.trim() == trimmed && !state.value.hasSearched) {
+                _state.update { it.copy(suggestion = fresh) }
+            }
+        }
     }
 
     fun search(keyword: String = state.value.query) {
         val word = keyword.trim()
         if (word.isEmpty()) return
+        suggestJob?.cancel()
         pages.clear()
         history.submit(word)
-        _state.update { it.copy(query=word,hasSearched=true) }
+        _state.update { it.copy(query = word, hasSearched = true, suggestion = SearchSuggestion()) }
         select(Category.SONG)
     }
 
@@ -107,6 +137,11 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
     fun playTrack(track: Track) {
         playbackController.playFromRow(track, _state.value.page.songs, 0L)
+    }
+
+    fun playSuggestedTrack(track: Track) {
+        val list = _state.value.suggestion.songs.ifEmpty { listOf(track) }
+        playbackController.playFromRow(track, list, 0L)
     }
 
     fun toggleLike(track: Track) {

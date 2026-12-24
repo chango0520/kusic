@@ -129,4 +129,20 @@ class QueueManagerTest {
         assertNull(queue.moveToNext(manual = true))
         assertNull(queue.moveToPrevious())
     }
+
+    @Test
+    fun peekUpcomingReturnsBoundedOrderedSuccessorsWithoutMovingCursor() {
+        val queue = QueueManager(Random(1))
+        queue.setQueue(tracks(1, 2, 3, 4), startTrackId = 2, mode = PlayMode.SEQUENTIAL)
+        assertEquals(listOf(3L, 4L, 1L), queue.peekUpcoming(manual = false, maxCount = 3).map { it.id })
+        assertEquals(listOf(3L, 4L, 1L), queue.peekUpcoming(manual = false, maxCount = 10).map { it.id })
+        assertEquals(2L, queue.currentTrack()?.id)
+
+        queue.setPlayMode(PlayMode.SINGLE_LOOP)
+        assertEquals(listOf(2L), queue.peekUpcoming(manual = false, maxCount = 3).map { it.id })
+        assertEquals(listOf(3L, 4L), queue.peekUpcoming(manual = true, maxCount = 2).map { it.id })
+
+        queue.setQueue(tracks(1), startTrackId = 1, mode = PlayMode.SEQUENTIAL)
+        assertEquals(emptyList<Long>(), queue.peekUpcoming(manual = false, maxCount = 3).map { it.id })
+    }
 }

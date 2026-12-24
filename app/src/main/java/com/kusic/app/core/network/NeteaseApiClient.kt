@@ -29,6 +29,12 @@ data class ResolvedSongUrl(
     val trialEndSec: Int? = null,
 )
 
+sealed interface SongUrlResult {
+    data class Ready(val resolved: ResolvedSongUrl) : SongUrlResult
+    data object Unavailable : SongUrlResult
+    data object NetworkError : SongUrlResult
+}
+
 fun ensureHttps(url: String?): String {
     val trimmed = url?.trim().orEmpty()
     if (trimmed.isEmpty()) return ""
@@ -227,7 +233,7 @@ class NeteaseApiClient(private val cookieJar: PersistentCookieJar) {
         }
     }
 
-    private suspend fun fetchSongDetails(ids: List<Long>): List<Track> {
+    internal suspend fun fetchSongDetails(ids: List<Long>): List<Track> {
         val c = buildJsonArray {
             ids.forEach { id -> add(buildJsonObject { put("id", id) }) }
         }.toString()
@@ -316,19 +322,22 @@ class NeteaseApiClient(private val cookieJar: PersistentCookieJar) {
     }
 
     suspend fun getSongUrl(songId: Long, quality: AudioQuality): ResolvedSongUrl? =
+        (getSongUrlDetailed(songId, quality) as? SongUrlResult.Ready)?.resolved
+
+    suspend fun getSongUrlDetailed(songId: Long, quality: AudioQuality): SongUrlResult =
         withContext(Dispatchers.IO) {
             val key = "${songId}_${quality.name}"
             val now = System.currentTimeMillis()
             val cached = urlCache[key]
             if (cached != null) {
                 if (now - cached.first < URL_CACHE_TTL_MS) {
-                    return@withContext cached.second
+                    return@withContext SongUrlResult.Ready(cached.second)
                 }
                 urlCache.remove(key)
             }
 
-            val resolved = resolveSongUrlInternal(songId, quality)
-            if (resolved != null) {
+            val result = resolveSongUrlInternal(songId, quality)
+            if (result is SongUrlResult.Ready) {
                 if (urlCache.size > 50) {
                     val cutoff = now - URL_CACHE_TTL_MS
                     urlCache.entries.removeIf { it.value.first < cutoff }
@@ -336,17 +345,18 @@ class NeteaseApiClient(private val cookieJar: PersistentCookieJar) {
                         urlCache.clear()
                     }
                 }
-                urlCache[key] = now to resolved
+                urlCache[key] = now to result.resolved
             }
-            resolved
+            result
         }
 
     private suspend fun resolveSongUrlInternal(
         songId: Long,
         quality: AudioQuality,
-    ): ResolvedSongUrl? {
+    ): SongUrlResult {
         val ids = "[$songId]"
         val encodeType = if (quality.prefersFlac) "flac" else "mp3"
+        var responded = false
 
         postWeApi(
             "/weapi/song/enhance/player/url/v1",
@@ -355,7 +365,10 @@ class NeteaseApiClient(private val cookieJar: PersistentCookieJar) {
                 put("level", quality.apiLevel)
                 put("encodeType", encodeType)
             }
-        )?.let { extractResolvedUrl(it) }?.let { return it }
+        )?.let {
+            responded = true
+            extractResolvedUrl(it)?.let { resolved -> return SongUrlResult.Ready(resolved) }
+        }
 
         for (br in listOf(320000, 128000)) {
             postWeApi(
@@ -364,7 +377,10 @@ class NeteaseApiClient(private val cookieJar: PersistentCookieJar) {
                     put("ids", ids)
                     put("br", br)
                 }
-            )?.let { extractResolvedUrl(it) }?.let { return it }
+            )?.let {
+                responded = true
+                extractResolvedUrl(it)?.let { resolved -> return SongUrlResult.Ready(resolved) }
+            }
         }
 
         if (quality != AudioQuality.STANDARD) {
@@ -375,9 +391,12 @@ class NeteaseApiClient(private val cookieJar: PersistentCookieJar) {
                     put("level", "standard")
                     put("encodeType", "mp3")
                 }
-            )?.let { extractResolvedUrl(it) }?.let { return it }
+            )?.let {
+                responded = true
+                extractResolvedUrl(it)?.let { resolved -> return SongUrlResult.Ready(resolved) }
+            }
         }
-        return null
+        return if (responded) SongUrlResult.Unavailable else SongUrlResult.NetworkError
     }
 
     private fun extractResolvedUrl(response: JsonObject): ResolvedSongUrl? {

@@ -26,6 +26,7 @@ class AppContainer(context: Context) {
     val authRepository: AuthRepository
     val musicRepository: MusicRepository
     val recent: com.kusic.app.data.RecentPlays
+    val heartHistory: com.kusic.app.data.HeartHistory
     val favorites: com.kusic.app.data.Favorites
     val playbackController: PlaybackController
 
@@ -39,10 +40,12 @@ class AppContainer(context: Context) {
         authRepository = AuthRepository(apiClient, localStorage, cookieJar)
         musicRepository = MusicRepository(apiClient, localStorage)
         recent = com.kusic.app.data.RecentPlays(localStorage, authRepository)
+        heartHistory = com.kusic.app.data.HeartHistory(localStorage, authRepository)
         favorites = com.kusic.app.data.Favorites(authRepository, musicRepository)
         playbackController = PlaybackController(
             catalog = catalog,
             recent = recent,
+            heartHistory = heartHistory,
             context = appContext,
             musicRepository = musicRepository,
             authRepository = authRepository,

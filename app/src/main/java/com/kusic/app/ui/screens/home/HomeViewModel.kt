@@ -27,6 +27,7 @@ data class HomeUiState(
     val myPlaylists: List<Playlist> = emptyList(),
     val discoverPlaylists: List<Playlist> = emptyList(),
     val isLoading: Boolean = false,
+    val fmLoading: Boolean = false,
     val errorMessage: String? = null,
 )
 
@@ -37,6 +38,20 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun clearRecent() = container.recent.clear()
     fun playRecent(track: com.kusic.app.model.Track) {
         container.playbackController.playFromRow(track, recent.value, 0L)
+    }
+    fun clearError() {
+        _state.update { it.copy(errorMessage = null) }
+    }
+    suspend fun startFm(): Boolean {
+        if (_state.value.fmLoading) return false
+        _state.update { it.copy(fmLoading = true, errorMessage = null) }
+        return try {
+            val ok = container.playbackController.startFm()
+            if (!ok) _state.update { it.copy(errorMessage = "私人 FM 暂不可用，请稍后重试") }
+            ok
+        } finally {
+            _state.update { it.copy(fmLoading = false) }
+        }
     }
     val favoriteCount = container.favorites.total
     private val authRepository = container.authRepository

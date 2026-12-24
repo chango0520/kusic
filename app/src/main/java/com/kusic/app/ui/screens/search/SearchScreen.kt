@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -55,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -62,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kusic.app.ui.components.KusicImage
 import com.kusic.app.ui.components.TrackRow
 import com.kusic.app.ui.components.TrackRowSkeleton
 import com.kusic.app.ui.theme.KusicMotion
@@ -181,71 +185,210 @@ fun SearchScreen(
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (contentState) {
                 SearchContentState.Idle -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp).padding(bottom = navBottom + 92.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (state.history.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "搜索历史",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(onClick = viewModel::clearHistory) {
-                                    Text("清空")
+                    val trimmed = state.query.trim()
+                    if (trimmed.isNotEmpty()) {
+                        val suggestion = state.suggestion
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = navBottom + 96.dp),
+                        ) {
+                            item(key = "search_direct") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { viewModel.search(trimmed) }
+                                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text(
+                                        text = "搜索 “$trimmed”",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                state.history.forEach { keyword ->
-                                    InputChip(
-                                        selected = false,
-                                        onClick = { viewModel.search(keyword) },
-                                        label = { Text(keyword, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        trailingIcon = {
-                                            IconButton(onClick = { viewModel.removeHistory(keyword) }, modifier = Modifier.size(32.dp)) {
-                                                Icon(Icons.Rounded.Close, "删除 $keyword", Modifier.size(16.dp))
+                            items(suggestion.keywords, key = { "kw:$it" }) { word ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { viewModel.search(word) }
+                                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = word,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (suggestion.artists.isNotEmpty()) {
+                                item(key = "sug_artist_header") {
+                                    Text(
+                                        text = "歌手",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                                    )
+                                }
+                                items(suggestion.artists, key = { "sug_artist:${it.id}" }) { artist ->
+                                    ArtistRow(artist, openArtist)
+                                }
+                            }
+                            if (suggestion.albums.isNotEmpty()) {
+                                item(key = "sug_album_header") {
+                                    Text(
+                                        text = "专辑",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                                    )
+                                }
+                                items(suggestion.albums, key = { "sug_album:${it.id}" }) { album ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { openAlbum(album.id) }
+                                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        KusicImage(
+                                            model = album.thumbnail,
+                                            contentDescription = album.name,
+                                            modifier = Modifier.size(44.dp),
+                                            shape = KusicShapes.small,
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = album.name,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (album.subtitle.isNotBlank()) {
+                                                Text(
+                                                    text = album.subtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
                                             }
-                                        },
-                                        shape = KusicShapes.extraLarge,
-                                        colors = InputChipDefaults.inputChipColors(
-                                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                            labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        ),
+                                        }
+                                        Icon(
+                                            Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            if (suggestion.songs.isNotEmpty()) {
+                                item(key = "sug_song_header") {
+                                    Text(
+                                        text = "单曲",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                                    )
+                                }
+                                items(suggestion.songs, key = { "sug_song:${it.id}" }) { track ->
+                                    TrackRow(
+                                        track = track,
+                                        isCurrent = state.currentTrackId == track.id,
+                                        isPlaying = state.currentTrackId == track.id && state.isPlaying,
+                                        liked = track.id in state.likedSongIds,
+                                        onClick = { viewModel.playSuggestedTrack(track); onOpenPlayer() },
+                                        onToggleLike = { viewModel.toggleLike(track) },
                                     )
                                 }
                             }
                         }
-                        Box(
+                    } else {
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentAlignment = Alignment.Center,
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(16.dp).padding(bottom = navBottom + 92.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            if (state.history.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "搜索历史",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = viewModel::clearHistory) {
+                                        Text("清空")
+                                    }
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    state.history.forEach { keyword ->
+                                        InputChip(
+                                            selected = false,
+                                            onClick = { viewModel.search(keyword) },
+                                            label = { Text(keyword, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            trailingIcon = {
+                                                IconButton(onClick = { viewModel.removeHistory(keyword) }, modifier = Modifier.size(32.dp)) {
+                                                    Icon(Icons.Rounded.Close, "删除 $keyword", Modifier.size(16.dp))
+                                                }
+                                            },
+                                            shape = KusicShapes.extraLarge,
+                                            colors = InputChipDefaults.inputChipColors(
+                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                    modifier = Modifier.size(44.dp),
-                                )
-                                Text(
-                                    text = "搜索歌曲、歌手或专辑",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                        modifier = Modifier.size(44.dp),
+                                    )
+                                    Text(
+                                        text = "搜索歌曲、歌手或专辑",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
