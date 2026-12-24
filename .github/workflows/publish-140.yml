@@ -1,0 +1,26 @@
+name: Publish verified Kusic 1.4.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-140.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    if: github.repository == 'chango0520/kusic'
+    steps:
+      - name: Verify the original signed build and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v1.4.0 --jq .object.sha)" = 'dbae3be900e508d324c0c29998b906a238ec87aa'
+          gh api repos/$GH_REPO/actions/artifacts/17783457952/zip > verified.zip
+          echo 'a049b119dcd0410a116f1d664c28363d5f137f92a396038473978a4ccb2f6d2d  verified.zip' | sha256sum -c -
+          apk=Kusic-v1.4.0-release.apk
+          unzip -q verified.zip "$apk" "$apk.sha256"
+          sha256sum -c "$apk.sha256"
+          gh release create v1.4.0 "$apk" "$apk.sha256" --verify-tag --title 'Kusic v1.4.0 · 推荐探索与听歌体验' --notes '心动模式优化：保留推荐标记并按新鲜度、歌手分散重排，会话内去重并新增本机冷却记忆与换种补充。新增每日推荐、私人 FM 漫游、搜索联想与歌手页专辑列表。支持无音源歌曲自动跳过、播放暂停淡入淡出。移除旧版专用发布工作流并更新 README。支持 Android 8.0 及以上，请下载 .apk 覆盖安装。'
