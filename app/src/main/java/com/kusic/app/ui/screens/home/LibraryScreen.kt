@@ -24,6 +24,7 @@ import com.kusic.app.ui.components.KusicImage
 import com.kusic.app.ui.components.PlaylistRowSkeleton
 import com.kusic.app.ui.screens.catalog.AlbumTile
 import com.kusic.app.ui.theme.KusicShapes
+import com.kusic.app.ui.theme.LocalDarkPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,12 +65,14 @@ fun LibraryScreen(
                 }
             }
             if (favorite != null) item("favorites") {
+                val palette = LocalDarkPalette.current
+                val base = palette.onPrimary
                 val count by home.favoriteCount.collectAsStateWithLifecycle()
                 Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(132.dp).clip(KusicShapes.large)
-                    .background(Color(0xFF202443)).clickable { openPlaylist(favorite) }) {
+                    .background(base).clickable { openPlaylist(favorite) }) {
                     KusicImage(favorite.thumbCoverUrl, null, Modifier.align(Alignment.CenterEnd).fillMaxHeight().aspectRatio(1f))
                     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-                        0f to Color(0xFF292D57), .56f to Color(0xFF202443), 1f to Color(0x33202443))))
+                        0f to palette.primaryContainer, .56f to base, 1f to base.copy(alpha = .2f))))
                     Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Rounded.Favorite, null, tint = Color(0xFFFFADB9))

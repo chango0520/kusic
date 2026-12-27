@@ -41,7 +41,6 @@ data class HomeUiState(
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val container = (application as KusicApp).container
-    val recent = container.recent.songs
     fun clearError() {
         _state.update { it.copy(errorMessage = null) }
     }

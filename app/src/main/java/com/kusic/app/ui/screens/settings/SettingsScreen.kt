@@ -5,6 +5,9 @@ import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -50,6 +53,21 @@ fun SettingsScreen(container: AppContainer, home: HomeViewModel, back: () -> Uni
                     }
                     if (logged) TextButton(onClick={confirm=true}) { Text("退出登录",color=colors.error) }
                     else TextButton(onClick=login) { Text("登录") }
+                }
+            }
+            val theme by container.themes.current.collectAsStateWithLifecycle()
+            Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainer) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).selectableGroup()) {
+                    Text("主题配色", Modifier.padding(horizontal = 18.dp, vertical = 6.dp), style = MaterialTheme.typography.titleMedium)
+                    container.themes.options.forEach { option ->
+                        val selected = option == theme
+                        Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
+                            container.themes.select(option)
+                        }.heightIn(min = 48.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(option.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            RadioButton(selected = selected, onClick = null)
+                        }
+                    }
                 }
             }
             val upload by container.listeningHistory.enabled.collectAsStateWithLifecycle()

@@ -16,6 +16,7 @@ class AppContainer(context: Context) {
 
     private val appContext = context.applicationContext
 
+    val themes = com.kusic.app.data.ThemePreferences(appContext)
     val updates = com.kusic.app.data.ReleaseUpdates(appContext)
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val localStorage: LocalStorage = LocalStorage(appContext)

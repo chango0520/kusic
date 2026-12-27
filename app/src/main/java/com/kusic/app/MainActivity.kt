@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as KusicApp).container
         requestNotificationPermissionIfNeeded()
         setContent {
-            KusicTheme {
+            KusicTheme(theme = container.themes.current.collectAsStateWithLifecycle().value) {
                 KusicNavHost(container, playerRequested.value) { playerRequested.value = false }
                 val updates = container.updates
                 LaunchedEffect(updates) { updates.checkLatest(manual=false) }

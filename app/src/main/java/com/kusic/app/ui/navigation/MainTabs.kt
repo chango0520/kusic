@@ -88,7 +88,7 @@ internal fun MainTabs(
             ) { tab ->
                 pages.SaveableStateProvider(tab.name) {
                     when (tab) {
-                        MainTab.Home -> HomeScreen(container, home, state, onOpenPlayer, onOpenDaily, onOpenRecent, onOpenPlaylist, message)
+                        MainTab.Home -> HomeScreen(container, home, state, onOpenPlayer, onOpenDaily, onOpenPlaylist, message)
                         MainTab.Search -> SearchScreen(onOpenArtist, onOpenAlbum, message, onOpenPlayer = onOpenPlayer)
                         MainTab.Library -> LibraryScreen(home, state, onOpenAlbum, onOpenSettings, onOpenRecent, onOpenPlaylist, onOpenLogin)
                     }

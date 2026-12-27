@@ -1,0 +1,43 @@
+name: Publish verified Kusic release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'chango0520/kusic'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Locate successful main build for this exact commit
+        id: verified
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -s "docs/releases/$GITHUB_REF_NAME.md"
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-apk.yml/runs?branch=main&event=push&status=success&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id // empty')
+          [[ "$run" =~ ^[0-9]+$ ]]
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.verified.outputs.run }}
+          name: kusic-release-apk
+          path: verified
+      - name: Verify checksum and publish signed APK
+        working-directory: verified
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="Kusic-$GITHUB_REF_NAME-release.apk"
+          test -s "$apk"
+          test "$(sha256sum "$apk")" = "$(<"$apk.sha256")"
+          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --verify-tag \
+            --title "Kusic $GITHUB_REF_NAME" --notes-file "../docs/releases/$GITHUB_REF_NAME.md"

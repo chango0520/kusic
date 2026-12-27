@@ -1,5 +1,7 @@
 package com.kusic.app.ui.screens.player
 
+import com.kusic.app.ui.theme.LocalDarkPalette
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -113,7 +115,7 @@ internal fun PlayerHost(expanded: Boolean, showTabs: Boolean, onArtist: (Long)->
                 if (p > 0f) Box(Modifier.requiredSize(width,height).graphicsLayer {
                     alpha = (p / .40f).coerceAtMost(1f)
                 }) {
-                    MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFBBC6FF),onSurfaceVariant=Color(0xFFD5D6DE))) {
+                    MaterialTheme(colorScheme = LocalDarkPalette.current) {
                         CompositionLocalProvider(LocalContentColor provides Color.White) {
                             PlayerScreen(onArtist, onAlbum, lyrics,{ lyrics=it }, if (lyrics && expanded) pull else Modifier,
                                 Modifier.onSizeChanged { available = with(density) { it.height.toDp() } },tone,vm) { expand(false) }

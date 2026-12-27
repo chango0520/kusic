@@ -52,6 +52,7 @@ import com.kusic.app.model.Track
 import com.kusic.app.ui.components.TrackRow
 import com.kusic.app.ui.components.TrackRowSkeleton
 import com.kusic.app.ui.theme.KusicShapes
+import com.kusic.app.ui.theme.LocalDarkPalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -102,6 +103,7 @@ fun DailyRecommendScreen(
     }
 
     val colors = MaterialTheme.colorScheme
+    val palette = LocalDarkPalette.current
     Box(
         Modifier
             .fillMaxSize()
@@ -145,7 +147,7 @@ fun DailyRecommendScreen(
                             .clip(KusicShapes.large)
                             .background(
                                 Brush.linearGradient(
-                                    listOf(Color(0xFF232B52), Color(0xFF3A4380))
+                                    listOf(palette.onPrimary, palette.primaryContainer)
                                 )
                             )
                             .padding(20.dp)

@@ -1,6 +1,9 @@
 package com.kusic.app.ui.theme
 
 import android.os.Build
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.remember
+import com.kusic.app.data.AppTheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +64,39 @@ private val DarkColors = darkColorScheme(
     outlineVariant = Color(0xFF323A46),
 )
 
+private val RoseLight = lightColorScheme(
+    primary = Color(0xFF984959), onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFD9DF), onPrimaryContainer = Color(0xFF591E30),
+    secondary = Color(0xFF815642), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFDDCB), onSecondaryContainer = Color(0xFF432719),
+    background = Color(0xFFFFF9F8), onBackground = Color(0xFF281D1F),
+    surface = Color(0xFFFFF9F8), onSurface = Color(0xFF281D1F),
+    surfaceVariant = Color(0xFFF1E1E2), onSurfaceVariant = Color(0xFF705B60),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFFF2F2),
+    surfaceContainer = Color(0xFFF9ECED), surfaceContainerHigh = Color(0xFFF4E6E7),
+    surfaceContainerHighest = Color(0xFFEEDFE0), surfaceTint = Color(0xFF984959),
+    outline = Color(0xFF877276), outlineVariant = Color(0xFFDDC7CB),
+    inversePrimary = Color(0xFFFFB1BF),
+)
+
+private val RoseDark = darkColorScheme(
+    primary = Color(0xFFF4ADBA), onPrimary = Color(0xFF50202D),
+    primaryContainer = Color(0xFF743748), onPrimaryContainer = Color(0xFFFFD9DF),
+    secondary = Color(0xFFEFB99D), onSecondary = Color(0xFF432719),
+    secondaryContainer = Color(0xFF64402E), onSecondaryContainer = Color(0xFFFFDDCB),
+    background = Color(0xFF191315), onBackground = Color(0xFFF3E1E4),
+    surface = Color(0xFF191315), onSurface = Color(0xFFF3E1E4),
+    surfaceVariant = Color(0xFF493B3F), onSurfaceVariant = Color(0xFFD2BCC1),
+    surfaceContainerLowest = Color(0xFF140F10), surfaceContainerLow = Color(0xFF211A1C),
+    surfaceContainer = Color(0xFF292123), surfaceContainerHigh = Color(0xFF352B2E),
+    surfaceContainerHighest = Color(0xFF403538), surfaceTint = Color(0xFFF4ADBA),
+    outline = Color(0xFFA28C91), outlineVariant = Color(0xFF544347),
+    inversePrimary = Color(0xFF984959),
+)
+
+// The player and artwork banners always use dark backgrounds, even in light mode.
+internal val LocalDarkPalette = staticCompositionLocalOf { RoseDark }
+
 private val KusicTypography = Typography(
     headlineMedium = TextStyle(
         fontSize = 26.sp,
@@ -104,22 +140,28 @@ private val KusicTypography = Typography(
 @Composable
 fun KusicTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
+    theme: AppTheme = AppTheme.ROSE,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val context = LocalContext.current
+    val darkPalette = remember(theme, context) {
+        when {
+            theme == AppTheme.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicDarkColorScheme(context)
+            theme == AppTheme.BLUE -> DarkColors
+            else -> RoseDark
         }
-        darkTheme -> DarkColors
-        else -> LightColors
+    }
+    val colorScheme = when {
+        darkTheme -> darkPalette
+        theme == AppTheme.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicLightColorScheme(context)
+        theme == AppTheme.BLUE -> LightColors
+        else -> RoseLight
     }
     MaterialTheme(
         colorScheme = colorScheme,
         typography = KusicTypography,
         shapes = KusicShapes,
     ) {
-        CompositionLocalProvider(LocalContentColor provides colorScheme.onBackground, content = content)
+        CompositionLocalProvider(LocalContentColor provides colorScheme.onBackground, LocalDarkPalette provides darkPalette, content = content)
     }
 }
