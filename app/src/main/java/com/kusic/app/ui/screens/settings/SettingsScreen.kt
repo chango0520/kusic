@@ -53,13 +53,16 @@ fun SettingsScreen(container: AppContainer, home: HomeViewModel, back: () -> Uni
                 }
             }
             val upload by container.listeningHistory.enabled.collectAsStateWithLifecycle()
+            val uploadFailed by container.listeningHistory.uploadFailed.collectAsStateWithLifecycle()
             Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainer) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("上传听歌记录", style = MaterialTheme.typography.bodyLarge)
-                        Text("登录后，从下一首起同步到网易云最近播放和听歌排行。关闭不影响本机记录。",
+                        Text("登录后同步到网易云最近播放和听歌排行。关闭不影响本机记录。",
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        if (upload && logged && uploadFailed) Text("上次上传失败，请检查网络或登录状态。",
+                            style = MaterialTheme.typography.bodySmall, color = colors.error)
                     }
                     Switch(checked = upload, onCheckedChange = container.listeningHistory::setEnabled)
                 }

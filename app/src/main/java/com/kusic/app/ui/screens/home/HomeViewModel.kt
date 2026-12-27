@@ -78,6 +78,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
               catch (_: Exception) { null }
             if (uid != authRepository.user.value?.userId) return@launch
             updateAlbum(id, AlbumStatus(collected))
+            if (collected == null && !state.value.albumsLoaded && !state.value.albumsLoading) {
+                loadAlbums(reset = true)
+            }
         }
     }
 
@@ -134,7 +137,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 if (user?.userId != state.value.user?.userId) {
                     albumJob?.cancel()
                     initialized = false
-                    _state.update { HomeUiState(user=user, discoverPlaylists=it.discoverPlaylists) }
+                    _state.update { HomeUiState(user = user, discoverPlaylists = it.discoverPlaylists, isLoading = it.isLoading) }
                 } else _state.update { it.copy(user = user) }
             }
         }
@@ -157,7 +160,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     discoverPlaylists = cache.discoverPlaylists,
                 )
             }
-            refresh()
+            _state.update { it.copy(isLoading = true, errorMessage = null) }
+            var user = authRepository.refreshProfile()
+            // Login may finish on a detail page while the guest refresh is still running.
+            while (true) {
+                refresh(user)
+                val current = authRepository.user.value
+                if (current?.userId == user?.userId) break
+                user = current
+            }
             initialized = true
         }
     }
@@ -171,6 +182,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             _state.update {
                 it.copy(
                     user = null,
+                    isLoading = false,
                     myPlaylists = emptyList(),
                 )
             }
@@ -185,9 +197,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun refresh() = coroutineScope {
-        _state.update { it.copy(isLoading = true, errorMessage = null) }
-        val user = authRepository.refreshProfile()
+    private suspend fun refresh(user: UserProfile?) = coroutineScope {
         if (user != null) {
             val stored = musicRepository.loadStartupCache()
             container.favorites.bind(user.userId, if (stored.user?.userId == user.userId) stored.likedSongIds else emptySet())
@@ -195,7 +205,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val discoverDeferred = async { musicRepository.getPersonalizedPlaylists(12) }
         launch {
             val songs = container.catalog.newSongs()
-            if (songs.isNotEmpty()) _state.update { it.copy(newSongs = songs) }
+            if (songs.isNotEmpty() && authRepository.user.value?.userId == user?.userId) {
+                _state.update { it.copy(newSongs = songs) }
+            }
         }
         val likedDeferred = if (user != null) {
             async { container.favorites.refresh(user.userId) }
@@ -225,7 +237,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 },
             )
         }
-        // Publish the liked-playlist anchor before albums, never insert it ahead of a visible album.
         if (user != null && authRepository.user.value?.userId == user.userId) loadAlbums(reset = true)
         musicRepository.saveStartupCache(
             latest.copy(

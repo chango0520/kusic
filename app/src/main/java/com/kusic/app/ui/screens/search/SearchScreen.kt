@@ -79,6 +79,7 @@ private enum class SearchContentState {
 fun SearchScreen(
     openArtist: (Long)->Unit,
     openAlbum: (Long)->Unit,
+    onMessage: (String) -> Unit,
     viewModel: SearchViewModel = viewModel(),
     onOpenPlayer: () -> Unit = {},
 ) {
@@ -309,7 +310,7 @@ fun SearchScreen(
                                         isPlaying = state.currentTrackId == track.id && state.isPlaying,
                                         liked = track.id in state.likedSongIds,
                                         onClick = { viewModel.playSuggestedTrack(track); onOpenPlayer() },
-                                        onToggleLike = { viewModel.toggleLike(track) },
+                                        onToggleLike = { viewModel.toggleLike(track, onMessage) },
                                     )
                                 }
                             }
@@ -437,7 +438,7 @@ fun SearchScreen(
                                 isPlaying = state.currentTrackId == track.id && state.isPlaying,
                                 liked = track.id in state.likedSongIds,
                                 onClick = { viewModel.playTrack(track); onOpenPlayer() },
-                                onToggleLike = { viewModel.toggleLike(track) },
+                                onToggleLike = { viewModel.toggleLike(track, onMessage) },
                                 modifier = Modifier,
                             )
                         }

@@ -23,9 +23,14 @@ class ListeningHistory(
     private val prefs = context.getSharedPreferences("listening", Context.MODE_PRIVATE)
     private val uploading = MutableStateFlow(prefs.getBoolean("upload", true))
     val enabled = uploading.asStateFlow()
-    private var session: ListeningSession? = null
+    private val failed = MutableStateFlow(false)
+    val uploadFailed = failed.asStateFlow()
+    private var session: Upload? = null
+    private var owner: Long? = null
+    @Volatile private var revision = 0L
     private val pending = Channel<Event>(capacity = 24)
-    private class Event(val play: ListeningSession, val seconds: Long?, val token: String)
+    private class Upload(val play: ListeningSession, val token: String, val revision: Long)
+    private class Event(val upload: Upload, val seconds: Long?)
 
     init {
         // Keep requests ordered without ever blocking playback or persisting failed uploads.
@@ -37,24 +42,36 @@ class ListeningHistory(
                     .also { prefs.edit().putString("device", it).apply() }
             }
             for (event in pending) {
-                val play = event.play
-                if (!uploading.value || play.uid != auth.user.value?.userId || event.token != cookies.getCookie("MUSIC_U")) continue
-                runCatching {
+                val upload = event.upload
+                val play = upload.play
+                if (!uploading.value || upload.revision != revision || play.uid != auth.user.value?.userId ||
+                    upload.token != cookies.getCookie("MUSIC_U")) continue
+                val result = runCatching {
                     val log = playbackLog(play.songId, play.sourceId, event.seconds)
-                    client.send(log, deviceId, event.token, cookies.getCookie("__csrf"))
+                    client.send(log, deviceId, upload.token, cookies.getCookie("__csrf"))
                 }
+                if (upload.revision == revision) failed.value = result.isFailure
             }
         }
     }
 
     fun setEnabled(value: Boolean) {
         uploading.value = value
-        if (!value) session = null
+        if (!value) invalidate()
         prefs.edit().putBoolean("upload", value).apply()
     }
 
     fun accountChanged(uid: Long?) {
-        if (session?.uid != uid) session = null
+        if (owner == uid) return
+        owner = uid
+        invalidate()
+    }
+
+    private fun invalidate() {
+        revision++
+        session = null
+        failed.value = false
+        while (pending.tryReceive().isSuccess) Unit
     }
 
     fun start(track: Track, sourceId: Long) {
@@ -62,19 +79,19 @@ class ListeningHistory(
         val token = cookies.getCookie("MUSIC_U") ?: return
         if (!uploading.value || uid <= 0 || track.id <= 0) return
         val play = ListeningSession(uid, track.id, sourceId, track.durationMs, SystemClock.elapsedRealtime())
-        session = play
-        pending.trySend(Event(play, null, token))
+        val upload = Upload(play, token, revision)
+        if (pending.trySend(Event(upload, null)).isSuccess) session = upload
+        else failed.value = true
     }
 
     fun playing(active: Boolean) {
-        session?.playing(active, SystemClock.elapsedRealtime())
+        session?.play?.playing(active, SystemClock.elapsedRealtime())
     }
 
     fun finish() {
-        val play = session ?: return
+        val upload = session ?: return
         session = null
-        val seconds = play.playedSeconds(SystemClock.elapsedRealtime()) ?: return
-        val token = cookies.getCookie("MUSIC_U") ?: return
-        pending.trySend(Event(play, seconds, token))
+        val seconds = upload.play.playedSeconds(SystemClock.elapsedRealtime()) ?: return
+        if (pending.trySend(Event(upload, seconds)).isFailure) failed.value = true
     }
 }

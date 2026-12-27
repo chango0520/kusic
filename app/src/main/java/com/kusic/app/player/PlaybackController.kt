@@ -116,10 +116,11 @@ class PlaybackController(
 
     private val isSpecialMode: Boolean get() = heart != null || fm != null
 
-    private fun recordStart(track: Track) {
+    private fun recordStart(track: Track, trialEndSec: Int?) {
         recorded = true
         recent.record(track)
-        history.start(track, currentSourceId)
+        // A preview is useful locally but must not count as listening to the full track.
+        if ((trialEndSec ?: 0) <= 0) history.start(track, currentSourceId)
         if (heart != null) heartHistory.recordTrack(track.id)
     }
 
@@ -149,7 +150,7 @@ class PlaybackController(
             val track = state.value.currentTrack
             if (isPlaying && !recorded && !resolving && track != null &&
                 controller?.currentMediaItem?.mediaId == track.id.toString()) {
-                recordStart(track)
+                recordStart(track, state.value.trialEndSec)
             }
         }
 
@@ -182,7 +183,7 @@ class PlaybackController(
             continuity = Continuity()
             pendingSeekTargetMs = null
             finishListening()
-            if (player.isPlaying) recordStart(advanced)
+            if (player.isPlaying) recordStart(advanced, nextStaged.source.trialEndSec)
             lastProgressAt = SystemClock.elapsedRealtime()
             lastPosition = -1L
             val skipNotice = formatSkipMessage(nextStaged.skippedNames)
@@ -935,6 +936,7 @@ class PlaybackController(
                 _state.update { it.copy(errorMessage = "音质切换失败") }
                 return@launch
             }
+            if ((resolved.trialEndSec ?: 0) > 0) history.finish()
             _state.update {
                 it.copy(
                     targetQuality = newQuality,
@@ -1108,6 +1110,7 @@ class PlaybackController(
             }
             bufferingSince = SystemClock.elapsedRealtime()
             lastProgressAt = SystemClock.elapsedRealtime()
+            if ((fresh.trialEndSec ?: 0) > 0) history.finish()
             _state.update { it.copy(actualQuality = fresh.actualQuality, trialEndSec = fresh.trialEndSec?.takeIf { end -> end > 0 }) }
             player.volume = 1f
             player.setMediaItem(buildMediaItem(track, fresh.url), state.value.positionMs)

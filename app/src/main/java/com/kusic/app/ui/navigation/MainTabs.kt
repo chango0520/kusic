@@ -31,6 +31,7 @@ import com.kusic.app.model.Playlist
 import com.kusic.app.ui.screens.home.*
 import com.kusic.app.ui.screens.search.SearchScreen
 import com.kusic.app.ui.theme.KusicMotion
+import kotlinx.coroutines.launch
 
 internal val TabBarHeight = 66.dp
 
@@ -59,7 +60,9 @@ internal fun MainTabs(
     val focus = LocalFocusManager.current
     val state by home.state.collectAsStateWithLifecycle()
     val snacks = remember { SnackbarHostState() }
-    LaunchedEffect(home) { home.onVisible() }
+    val scope = rememberCoroutineScope()
+    val message: (String) -> Unit = { text -> scope.launch { snacks.showSnackbar(text) } }
+    LaunchedEffect(home, state.user?.userId) { home.onVisible() }
     LaunchedEffect(state.errorMessage) {
         state.errorMessage?.let {
             snacks.showSnackbar(it)
@@ -85,8 +88,8 @@ internal fun MainTabs(
             ) { tab ->
                 pages.SaveableStateProvider(tab.name) {
                     when (tab) {
-                        MainTab.Home -> HomeScreen(container, home, state, onOpenPlayer, onOpenDaily, onOpenRecent, onOpenPlaylist)
-                        MainTab.Search -> SearchScreen(onOpenArtist, onOpenAlbum, onOpenPlayer = onOpenPlayer)
+                        MainTab.Home -> HomeScreen(container, home, state, onOpenPlayer, onOpenDaily, onOpenRecent, onOpenPlaylist, message)
+                        MainTab.Search -> SearchScreen(onOpenArtist, onOpenAlbum, message, onOpenPlayer = onOpenPlayer)
                         MainTab.Library -> LibraryScreen(home, state, onOpenAlbum, onOpenSettings, onOpenRecent, onOpenPlaylist, onOpenLogin)
                     }
                 }

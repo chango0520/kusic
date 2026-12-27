@@ -144,9 +144,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         playbackController.playFromRow(track, list, 0L)
     }
 
-    fun toggleLike(track: Track) {
-        container.favorites.toggle(track.id) { reason ->
-            _state.update { it.copy(errorMessage = reason) }
-        }
+    fun toggleLike(track: Track, onError: (String) -> Unit) {
+        container.favorites.toggle(track.id, onError)
     }
 }

@@ -43,6 +43,7 @@ fun HomeScreen(
     openDaily: () -> Unit,
     openRecent: () -> Unit,
     openPlaylist: (Playlist) -> Unit,
+    onMessage: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val recent by home.recent.collectAsStateWithLifecycle()
@@ -52,7 +53,6 @@ fun HomeScreen(
         playback.state.map { it.currentTrack?.id to it.isPlaying }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(null to false)
     val likes by container.favorites.ids.collectAsStateWithLifecycle()
-    val snacks = remember { SnackbarHostState() }
     PullToRefreshBox(state.isLoading, home::loadAndRefresh, Modifier.fillMaxSize().statusBarsPadding()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp)) {
             item("brand") {
@@ -108,11 +108,10 @@ fun HomeScreen(
                 items(state.newSongs, key = { "song:${it.id}" }) { song ->
                     TrackRow(song, isCurrent = playing.first == song.id, isPlaying = playing.second, liked = song.id in likes,
                         onClick = { playback.playFromRow(song, state.newSongs, 0L); openPlayer() },
-                        onToggleLike = { container.favorites.toggle(song.id) { scope.launch { snacks.showSnackbar(it) } } })
+                        onToggleLike = { container.favorites.toggle(song.id, onMessage) })
                 }
             }
         }
-        SnackbarHost(snacks, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
     }
 }
 
