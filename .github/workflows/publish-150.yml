@@ -1,0 +1,37 @@
+name: Publish verified Kusic 1.5.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-150.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    if: github.repository == 'chango0520/kusic'
+    steps:
+      - name: Verify the original signed build and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v1.5.0 --jq .object.sha)" = '6ed991c80f931c9f6aeba91a05d9d3a19ce439d3'
+          gh api repos/$GH_REPO/actions/artifacts/17986605645/zip > verified.zip
+          echo '6f38def67b9ecdb38f05b1d94418b5b897ade91d1e4c7c7e362871c16279ebad  verified.zip' | sha256sum -c -
+          apk=Kusic-v1.5.0-release.apk
+          unzip -q verified.zip "$apk" "$apk.sha256"
+          sha256sum -c "$apk.sha256"
+          gh release create v1.5.0 "$apk" "$apk.sha256" --verify-tag --latest \
+            --title 'Kusic v1.5.0 · 三页导航与听歌记录' --notes-file - <<'NOTES'
+          ## 本次更新
+          - 首页、搜索、我的独立成页，切换时保留滚动位置和搜索结果。首页新增新歌速递。
+          - 「我的 → 最近播放」可分别查看本机和网易云记录，清空本机记录不影响云端。
+          - 登录后默认上传听歌记录，可在「我的 → 设置」关闭。暂停、缓冲不计入收听时长，试听片段不上传。
+          - 专辑详情页支持收藏和取消收藏，收藏的专辑可在「我的」查看。
+          - 修复暗色模式下标题看不清的问题，改善迷你播放器布局和操作失败提示。
+
+          ## 安装
+          支持 Android 8.0 及以上。下载 **Kusic-v1.5.0-release.apk** 即可安装或覆盖更新，无需卸载旧版。`.sha256` 文件用于校验安装包。
+          NOTES
