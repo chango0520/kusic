@@ -1,30 +1,21 @@
 package com.kusic.app.ui.navigation
 
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -33,13 +24,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kusic.app.AppContainer
-import com.kusic.app.ui.components.MiniPlayerBar
-import com.kusic.app.ui.components.QueueBottomSheet
-import com.kusic.app.ui.screens.home.HomeScreen
+import com.kusic.app.ui.screens.home.RecentScreen
 import com.kusic.app.ui.screens.login.LoginScreen
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.kusic.app.ui.screens.playlist.PlaylistDetailScreen
-import com.kusic.app.ui.screens.search.SearchScreen
 import com.kusic.app.ui.theme.KusicMotion
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -119,12 +107,15 @@ fun KusicNavHost(container: AppContainer, openFromSession: Boolean, consumeSessi
                         slideInHorizontally(tween(280)) { -it / 10 } else null
                 },
             ) {
-                HomeScreen(
+                MainTabs(
+                    container = container,
+                    expanded = expanded,
+                    onOpenArtist = openArtist,
                     onOpenPlayer = openPlayer,
                     onOpenAlbum = openAlbum,
                     onOpenDaily = { navController.navigate("daily") { launchSingleTop = true } },
                     onOpenSettings = { navController.navigate("settings") },
-                    onOpenSearch = { navController.navigate("search") },
+                    onOpenRecent = { navController.navigate("recent") { launchSingleTop = true } },
                     onOpenPlaylist = { playlist ->
                         val encodedName = Uri.encode(playlist.name)
                         navController.navigate("playlist/${playlist.id}/$encodedName")
@@ -150,8 +141,9 @@ fun KusicNavHost(container: AppContainer, openFromSession: Boolean, consumeSessi
                     onBack = { navController.popBackStack() },
                 )
             }
-            composable("search") {
-                SearchScreen(openArtist = openArtist, openAlbum = openAlbum, onOpenPlayer = openPlayer, onBack = { navController.popBackStack() })
+            composable("recent") {
+                RecentScreen(container, back = { navController.popBackStack() }, openPlayer = openPlayer,
+                    login = { navController.navigate("login") })
             }
             composable(
                 route = "daily",
@@ -169,8 +161,11 @@ fun KusicNavHost(container: AppContainer, openFromSession: Boolean, consumeSessi
                     enterTransition={ slideInHorizontally(tween(330)) { it } },
                     popExitTransition={ slideOutHorizontally(tween(280)) { it } },
                 ) { entry ->
+                    val owner = remember(entry) { navController.getBackStackEntry("home") }
                     com.kusic.app.ui.screens.catalog.CatalogScreen(container, kind == "artist",
-                        entry.arguments?.getLong("id") ?: 0L, { navController.popBackStack() }, openPlayer, openArtist, openAlbum)
+                        entry.arguments?.getLong("id") ?: 0L, { navController.popBackStack() }, openPlayer, openArtist, openAlbum,
+                        home = androidx.lifecycle.viewmodel.compose.viewModel(viewModelStoreOwner = owner),
+                        login = { navController.navigate("login") })
                 }
             }
             composable("settings",
@@ -193,7 +188,7 @@ fun KusicNavHost(container: AppContainer, openFromSession: Boolean, consumeSessi
             }
         }
 
-        if (showMiniPlayer) com.kusic.app.ui.screens.player.PlayerHost(expanded,
+        if (showMiniPlayer) com.kusic.app.ui.screens.player.PlayerHost(expanded, showTabs = currentRoute == "home",
             onArtist = { expanded=false; openArtist(it) }, onAlbum = { expanded=false; openAlbum(it) }
         ) { expanded = it }
     }

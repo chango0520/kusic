@@ -33,6 +33,20 @@ internal fun JsonArray.tracks() = filterIsInstance<JsonObject>().mapNotNull { ro
     if (song.number("id") > 0 && song.text("name").isNotBlank()) parseTrack(song) else null
 }.distinctBy { it.id }
 
+internal fun JsonObject.recentTracks(): List<Track> {
+    val rows = requireNotNull((get("data") as? JsonObject)?.get("list") as? JsonArray)
+    return JsonArray(rows.mapNotNull { (it as? JsonObject)?.get("data") as? JsonObject }).tracks()
+}
+
+internal fun JsonObject.subscription(): Boolean? {
+    val value = (get("isSub") ?: get("subscribed")) as? JsonPrimitive ?: return null
+    return value.booleanOrNull ?: when (value.intOrNull) {
+        1 -> true
+        0 -> false
+        else -> null
+    }
+}
+
 internal fun JsonArray.heartCandidates(): List<HeartCandidate> = filterIsInstance<JsonObject>().mapNotNull { row ->
     val song = row["songInfo"] as? JsonObject ?: row
     if (song.number("id") > 0 && song.text("name").isNotBlank()) {
@@ -161,7 +175,10 @@ class Catalog(private val api: NeteaseApiClient) {
         } else {
             emptyList()
         }
-        if (fmTracks.isNotEmpty()) return@withContext fmTracks
+        fmTracks.ifEmpty { newSongs() }
+    }
+
+    suspend fun newSongs(): List<Track> = withContext(Dispatchers.IO) {
         val fallbackRoot = api.postWeApi("/weapi/personalized/newsong", buildJsonObject {
             put("type", "recommend"); put("limit", 12); put("areaId", 0)
         })
@@ -170,6 +187,22 @@ class Catalog(private val api: NeteaseApiClient) {
         } else {
             emptyList()
         }
+    }
+
+    suspend fun recentSongs(): List<Track> = withContext(Dispatchers.IO) {
+        api.postWeApi("/weapi/play-record/song/list", buildJsonObject { put("limit", 300) })
+            .checked().recentTracks()
+    }
+
+    suspend fun albumCollected(id: Long): Boolean? = withContext(Dispatchers.IO) {
+        api.postWeApi("/weapi/album/detail/dynamic", buildJsonObject { put("id", id) })
+            .checked().subscription()
+    }
+
+    suspend fun setAlbumCollected(id: Long, collect: Boolean) = withContext(Dispatchers.IO) {
+        val action = if (collect) "sub" else "unsub"
+        api.postWeApi("/weapi/album/$action", buildJsonObject { put("id", id) }).checked()
+        Unit
     }
 
     suspend fun collected(offset: Int): CatalogPage = withContext(Dispatchers.IO) {

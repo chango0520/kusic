@@ -21,7 +21,7 @@ import com.kusic.app.ui.components.*
 import kotlinx.coroutines.flow.*
 
 @Composable
-internal fun PlayerHost(expanded: Boolean, onArtist: (Long)->Unit, onAlbum: (Long)->Unit, expand: (Boolean) -> Unit) {
+internal fun PlayerHost(expanded: Boolean, showTabs: Boolean, onArtist: (Long)->Unit, onAlbum: (Long)->Unit, expand: (Boolean) -> Unit) {
     val vm: PlayerViewModel = viewModel()
     val ui: Triple<com.kusic.app.model.Track?,Boolean,Boolean>? by remember(vm) { vm.state.map { Triple(it.playback.currentTrack,it.playback.isPlaying || it.playback.pendingPlay,it.playback.isBuffering) }
         .distinctUntilChanged() }.collectAsStateWithLifecycle(null)
@@ -53,6 +53,8 @@ internal fun PlayerHost(expanded: Boolean, onArtist: (Long)->Unit, onAlbum: (Lon
     val l by animateFloatAsState(if (lyrics) 1f else 0f, tween(370), label = "lyrics")
     BackHandler(expanded) { expand(false) }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val lift by animateDpAsState(if (showTabs) com.kusic.app.ui.navigation.TabBarHeight else 0.dp,
+        tween(280), label = "miniPlayerInset")
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val tone = artworkColor(track.thumbCoverUrl)
     val surface = MaterialTheme.colorScheme.background
@@ -69,9 +71,9 @@ internal fun PlayerHost(expanded: Boolean, onArtist: (Long)->Unit, onAlbum: (Lon
         val spread = com.kusic.app.ui.waveSpread(p)
         val inset = 12.dp * (1f - spread)
         val panelWidth = width - inset * 2
-        val miniY = height - bottom - 80.dp
+        val miniY = height - bottom - lift - 80.dp
         val panelTop = miniY * (1f - p)
-        val panelHeight = height - panelTop - (bottom + 12.dp) * (1f - spread)
+        val panelHeight = height - panelTop - (bottom + lift + 12.dp) * (1f - spread)
         val topRadius = 26.dp * (1f - p)
         val shape = RoundedCornerShape(topStart = topRadius, topEnd = topRadius,
             bottomStart = 26.dp * (1f - spread), bottomEnd = 26.dp * (1f - spread))
@@ -100,7 +102,7 @@ internal fun PlayerHost(expanded: Boolean, onArtist: (Long)->Unit, onAlbum: (Lon
                 drag = null
                 if (show) open() else expand(false)
             })
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(116.dp+bottom)
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = lift + bottom).fillMaxWidth().height(116.dp)
             .background(Brush.verticalGradient(listOf(Color.Transparent,surface))))
         Surface(Modifier.offset(x=inset,y=panelTop).size(panelWidth,panelHeight)
             .then(if (lyrics && expanded) Modifier else pull), shape=shape, color=lerp(barColor, tone, spread), contentColor=MaterialTheme.colorScheme.onSurface, shadowElevation=5.dp*(1-spread)) {

@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kusic.app.AppContainer
 import com.kusic.app.model.*
 import com.kusic.app.ui.components.*
+import com.kusic.app.ui.screens.home.HomeViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -41,8 +42,16 @@ fun ArtistRow(card: CatalogCard, open: (Long) -> Unit) {
 
 @Composable
 fun CatalogScreen(container: AppContainer, artist: Boolean, id: Long, back: () -> Unit,
-                  openPlayer: () -> Unit, openArtist: (Long) -> Unit, openAlbum: (Long) -> Unit) {
+                  openPlayer: () -> Unit, openArtist: (Long) -> Unit, openAlbum: (Long) -> Unit,
+                  home: HomeViewModel, login: () -> Unit) {
+    val source = if (artist) 0L else id
     val controller = container.playbackController
+    val library by home.state.collectAsStateWithLifecycle()
+    val uid = library.user?.userId
+    val status = library.albumStatus[id]
+    LaunchedEffect(id, artist, uid) {
+        if (!artist && uid != null) home.checkAlbum(id)
+    }
     val likes by container.favorites.ids.collectAsStateWithLifecycle()
     val playing by remember(controller) { controller.state.map { it.currentTrack?.id to it.isPlaying }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(null to false)
@@ -119,12 +128,41 @@ fun CatalogScreen(container: AppContainer, artist: Boolean, id: Long, back: () -
                             KusicImage(card.artwork,null,Modifier.size(if(artist) 144.dp else 192.dp),
                                 shape=if(artist) CircleShape else RoundedCornerShape(22.dp))
                             Spacer(Modifier.height(14.dp))
-                            Text(card.name,style=MaterialTheme.typography.titleLarge)
+                            Text(card.name, style = MaterialTheme.typography.titleLarge, color = colors.onSurface,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             if (!artist) {
                                 Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically) {
                                     card.artists.forEach { ref -> TextButton(onClick={openArtist(ref.id)}) { Text(ref.name) } }
                                     Text(card.year,style=MaterialTheme.typography.bodySmall)
                                 }
+                                // Absence from a partial shelf does not mean the album isn't saved.
+                                val collected = status?.collected ?: when {
+                                    library.albums.any { it.id == id } -> true
+                                    library.albumsLoaded && !library.albumsFailed && library.nextAlbum == null -> false
+                                    else -> null
+                                }
+                                FilledTonalButton(
+                                    enabled = status?.busy != true,
+                                    onClick = {
+                                        when {
+                                            uid == null -> login()
+                                            collected == null -> home.checkAlbum(id)
+                                            else -> home.changeAlbum(card, !collected)
+                                        }
+                                    },
+                                ) {
+                                    if (status?.busy == true) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    else Icon(if (collected == true) Icons.Rounded.Check else Icons.Rounded.Add, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(when {
+                                        uid == null -> "登录后收藏"
+                                        collected == true -> "已收藏"
+                                        collected == false -> "收藏专辑"
+                                        status?.busy == true -> "加载中…"
+                                        else -> "重试收藏状态"
+                                    })
+                                }
+                                if (status?.failed == true) Text("操作失败，请重试", color = colors.error, style = MaterialTheme.typography.bodySmall)
                             }
                             if (card.description.isNotBlank()) {
                                 var more by remember { mutableStateOf(false) }
@@ -150,7 +188,7 @@ fun CatalogScreen(container: AppContainer, artist: Boolean, id: Long, back: () -
                             Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,
                                 horizontalArrangement=Arrangement.SpaceBetween) {
                                 Text(if(artist) "热门歌曲 · ${tracks.size}" else "曲目 · ${tracks.size}",style=MaterialTheme.typography.titleMedium)
-                                Button(enabled=tracks.isNotEmpty(),onClick={ controller.playTrack(tracks.first(),tracks,0L); openPlayer() }) {
+                                Button(enabled=tracks.isNotEmpty(),onClick={ controller.playTrack(tracks.first(),tracks,source); openPlayer() }) {
                                     Icon(Icons.Rounded.PlayArrow,null); Text("播放全部")
                                 }
                             }
@@ -159,7 +197,7 @@ fun CatalogScreen(container: AppContainer, artist: Boolean, id: Long, back: () -
                         itemsIndexed(tracks,key={_,song->song.id}) { i, song ->
                             TrackRow(track=song, isCurrent=playing.first==song.id, isPlaying=playing.second,
                                 liked=song.id in likes, number=if(artist) null else i+1,
-                                onClick={controller.playFromRow(song,tracks,0L); openPlayer()},
+                                onClick={controller.playFromRow(song,tracks,source); openPlayer()},
                                 onToggleLike={container.favorites.toggle(song.id) { message=it }})
                         }
                     } else {

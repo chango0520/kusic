@@ -23,12 +23,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,7 +37,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -84,11 +80,14 @@ fun SearchScreen(
     openArtist: (Long)->Unit,
     openAlbum: (Long)->Unit,
     viewModel: SearchViewModel = viewModel(),
-    onBack: () -> Unit = {},
     onOpenPlayer: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun submit(word: String = state.query) {
+        focus.clearFocus()
+        viewModel.search(word)
+    }
 
     val contentState = when {
         state.isSearching -> SearchContentState.Searching
@@ -97,20 +96,13 @@ fun SearchScreen(
         else -> SearchContentState.Results
     }
 
-    Column(modifier = Modifier.fillMaxSize().imePadding()) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+        Text("搜索", Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowBack,
-                    contentDescription = "返回",
-                )
-            }
             Surface(
                 modifier = Modifier
                     .weight(1f)
@@ -153,7 +145,7 @@ fun SearchScreen(
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { viewModel.search() }),
+                            keyboardActions = KeyboardActions(onSearch = { submit() }),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -190,13 +182,13 @@ fun SearchScreen(
                         val suggestion = state.suggestion
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 4.dp, bottom = navBottom + 96.dp),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
                         ) {
                             item(key = "search_direct") {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { viewModel.search(trimmed) }
+                                        .clickable { submit(trimmed) }
                                         .padding(horizontal = 20.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -220,7 +212,7 @@ fun SearchScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { viewModel.search(word) }
+                                        .clickable { submit(word) }
                                         .padding(horizontal = 20.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -327,7 +319,7 @@ fun SearchScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState())
-                                .padding(16.dp).padding(bottom = navBottom + 92.dp),
+                                .padding(16.dp).padding(bottom = 92.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             if (state.history.isNotEmpty()) {
@@ -351,7 +343,7 @@ fun SearchScreen(
                                     state.history.forEach { keyword ->
                                         InputChip(
                                             selected = false,
-                                            onClick = { viewModel.search(keyword) },
+                                            onClick = { submit(keyword) },
                                             label = { Text(keyword, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                             trailingIcon = {
                                                 IconButton(onClick = { viewModel.removeHistory(keyword) }, modifier = Modifier.size(32.dp)) {
@@ -433,7 +425,7 @@ fun SearchScreen(
                     LazyColumn(
                         state = scroll[state.category.ordinal],
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = navBottom + 96.dp),
+                        contentPadding = PaddingValues(bottom = 96.dp),
                     ) {
                         items(
                             items = state.page.songs,

@@ -41,6 +41,7 @@ import kotlin.math.abs
 @UnstableApi
 class PlaybackController(
     context: Context,
+    private val history: com.kusic.app.data.ListeningHistory,
     private val recent: com.kusic.app.data.RecentPlays,
     private val heartHistory: HeartHistory,
     private val catalog: com.kusic.app.core.network.Catalog,
@@ -115,6 +116,18 @@ class PlaybackController(
 
     private val isSpecialMode: Boolean get() = heart != null || fm != null
 
+    private fun recordStart(track: Track) {
+        recorded = true
+        recent.record(track)
+        history.start(track, currentSourceId)
+        if (heart != null) heartHistory.recordTrack(track.id)
+    }
+
+    fun finishListening() {
+        recorded = false
+        history.finish()
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!resolving && !fadingOut) {
@@ -132,12 +145,11 @@ class PlaybackController(
             if (!fadingOut) {
                 _state.update { it.copy(isPlaying = isPlaying) }
             }
+            history.playing(isPlaying)
             val track = state.value.currentTrack
             if (isPlaying && !recorded && !resolving && track != null &&
                 controller?.currentMediaItem?.mediaId == track.id.toString()) {
-                recorded = true
-                recent.record(track)
-                if (heart != null) heartHistory.recordTrack(track.id)
+                recordStart(track)
             }
         }
 
@@ -169,11 +181,8 @@ class PlaybackController(
             cancelFade(restoreVolume = true)
             continuity = Continuity()
             pendingSeekTargetMs = null
-            recorded = player.isPlaying
-            if (recorded) {
-                recent.record(advanced)
-                if (heart != null) heartHistory.recordTrack(advanced.id)
-            }
+            finishListening()
+            if (player.isPlaying) recordStart(advanced)
             lastProgressAt = SystemClock.elapsedRealtime()
             lastPosition = -1L
             val skipNotice = formatSkipMessage(nextStaged.skippedNames)
@@ -242,6 +251,7 @@ class PlaybackController(
         mainScope.launch { tickLoop() }
         mainScope.launch {
             authRepository.user.collect { user ->
+                history.accountChanged(user?.userId)
                 val heartSession = heart
                 if (heartSession != null && heartSession.owner != user?.userId) {
                     leaveHeart(resume = false)
@@ -341,6 +351,7 @@ class PlaybackController(
                 startPlayback(track, previous.source, previous.position, resume && previous.playing)
             }
         } else {
+            finishListening()
             resetContinuity()
             cancelFade(restoreVolume = true)
             resolving = false
@@ -611,8 +622,8 @@ class PlaybackController(
         skippedNames: List<String> = emptyList(),
     ) {
         generation++
+        finishListening()
         currentSourceId = sourceId
-        recorded = false
         resolving = true
         qualityRevision++
         cancelFade(restoreVolume = true)
@@ -955,6 +966,7 @@ class PlaybackController(
     }
 
     private fun onTrackEnded() {
+        finishListening()
         mainScope.launch {
             val snapshot = _state.value
             snapshot.currentTrack ?: return@launch

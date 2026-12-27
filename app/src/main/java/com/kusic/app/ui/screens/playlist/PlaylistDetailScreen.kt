@@ -268,7 +268,7 @@ fun PlaylistDetailScreen(
                 scaleX = .96f + fold * .04f; scaleY = scaleX
             }.then(if (!compactTitle) Modifier.clearAndSetSemantics {} else Modifier),
                 shape = RoundedCornerShape(50), color = face, shadowElevation = 2.dp) {
-                Text(state.name.ifBlank { playlistName }, fontSize = 15.sp,
+                Text(state.name.ifBlank { playlistName }, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
             }
@@ -322,6 +322,7 @@ private fun PlaylistHeader(
                 Text(
                     text = state.name,
                     modifier = titleModifier,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleLarge,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

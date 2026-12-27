@@ -28,6 +28,7 @@ class AppContainer(context: Context) {
     val recent: com.kusic.app.data.RecentPlays
     val heartHistory: com.kusic.app.data.HeartHistory
     val favorites: com.kusic.app.data.Favorites
+    val listeningHistory: com.kusic.app.data.ListeningHistory
     val playbackController: PlaybackController
 
     init {
@@ -42,7 +43,9 @@ class AppContainer(context: Context) {
         recent = com.kusic.app.data.RecentPlays(localStorage, authRepository)
         heartHistory = com.kusic.app.data.HeartHistory(localStorage, authRepository)
         favorites = com.kusic.app.data.Favorites(authRepository, musicRepository)
+        listeningHistory = com.kusic.app.data.ListeningHistory(appContext, authRepository, cookieJar, appScope)
         playbackController = PlaybackController(
+            history = listeningHistory,
             catalog = catalog,
             recent = recent,
             heartHistory = heartHistory,
